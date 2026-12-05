@@ -1,7 +1,7 @@
 import { Box, Button, ButtonGroup } from '@mui/material';
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import {
-  boardPointAt, boundCamera, initialCamera, panCamera, zoomCamera, zoomLimits,
+  boardPointAt, boundCamera, initialCamera, panCamera, wheelCamera, zoomCamera, zoomLimits,
   type Camera, type Viewport,
 } from './boardCamera';
 import { useBoardText } from '../i18n';
@@ -538,6 +538,27 @@ export function GameBoard({
     const point = destination ?? selected.position;
     onDestination?.(clampToBoard({ x: point.x + offset.x, y: point.y + offset.y }, board));
   }
+
+  // The wheel zooms on the point under the pointer. React listens to it as passive, and the page would scroll too.
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const bounds = canvas.getBoundingClientRect();
+      const pointer = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      // Lines (a wheel in Firefox) and pages count as pixels.
+      const delta = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? bounds.height : 1);
+      setView((current) => current && {
+        ...current,
+        camera: wheelCamera(current.camera, current.viewport, boardRef.current, delta, pointer),
+      });
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, []);
 
   function changeZoom(direction: 1 | -1) {
     setView((current) => current && {

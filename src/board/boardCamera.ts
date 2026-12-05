@@ -56,6 +56,27 @@ export function zoomCamera(camera: Camera, viewport: Viewport, board: BoardDimen
   return boundCamera({ ...camera, scale: camera.scale * zoomStep ** direction }, viewport, board);
 }
 
+/**
+ * Zoom of the mouse wheel: the point of the board under the pointer stays under it. `delta` is the vertical scroll in
+ * pixels; a notch of a wheel is about 100 and a trackpad sends many small ones.
+ */
+export function wheelCamera(camera: Camera, viewport: Viewport, board: BoardDimensions, delta: number, pointer: Point) {
+  const { min, max } = zoomLimits(viewport, board);
+  const scale = clamp(camera.scale * zoomStep ** (-delta / 200), min, max);
+  const anchor = boardPointAt(pointer, camera, viewport);
+  return boundCamera(
+    {
+      scale,
+      center: {
+        x: anchor.x - (pointer.x - viewport.width / 2) / scale,
+        y: anchor.y - (pointer.y - viewport.height / 2) / scale,
+      },
+    },
+    viewport,
+    board
+  );
+}
+
 export function panCamera(camera: Camera, viewport: Viewport, board: BoardDimensions, delta: Point) {
   return boundCamera(
     {
