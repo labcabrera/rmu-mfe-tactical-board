@@ -323,7 +323,8 @@ export function GameBoard({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ranges.forEach(({ radius, label }, index) => {
-        const pixels = radius * pixelsPerFoot;
+        // From the edge of the token, as every distance on the board: the circle is where its front gets.
+        const pixels = tokenRadius + radius * pixelsPerFoot;
         const color = rangeColors[index % rangeColors.length];
         ctx.globalAlpha = 0.85;
         ctx.strokeStyle = color;
@@ -362,7 +363,7 @@ export function GameBoard({
       ctx.fillStyle = '#e9bd7322';
       ctx.lineWidth = 2 / scale;
       ctx.beginPath();
-      ctx.arc(sourceX, sourceY, movementRange * pixelsPerFoot, 0, Math.PI * 2);
+      ctx.arc(sourceX, sourceY, tokenRadius + movementRange * pixelsPerFoot, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
