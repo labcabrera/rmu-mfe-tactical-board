@@ -18,6 +18,8 @@ import {
   Typography,
 } from '@mui/material';
 import { apiErrorCode, assetCandidates, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
+import ActionBar from '../actions/ActionBar';
+import { actionBar, needsTarget, type BarButton } from '../actions/action-bar';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
@@ -30,13 +32,19 @@ import {
   type StoredScenery,
 } from '../board/boardScenery';
 import { actorColors } from '../board/deployment';
-import { clampToBoard, type BoardDimensions, type Point } from '../board/geometry';
+import { clampToBoard, facingTowards, type BoardDimensions, type Point } from '../board/geometry';
 import RemoteBoardCombat from '../combat/RemoteBoardCombat';
 import { actorAt, attackLines, distancesFrom, isActionClosed, isAttack } from '../combat/combat';
 import { useBoardText } from '../i18n';
 import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
-import { placeBoardMovement, removeBoardMovement } from '../movement/board-movement.api';
-import { feet, landingPoint, movementEntries, paceRanges } from '../movement/movement';
+import {
+  placeBoardMovement,
+  removeBoardMovement,
+  setActorFacing,
+  setBoardMovement,
+} from '../movement/board-movement.api';
+import { canDeclareMovement, feet, landingPoint, movementEntries, paceRanges } from '../movement/movement';
+import { declareMovement } from '../movement/tactical.api';
 import {
   actionMarkers,
   health,
@@ -184,7 +192,14 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [viewMenu, setViewMenu] = useState<HTMLElement | null>(null);
   const [pick, setPick] = useState<PickRequest | null>(null);
   // Combat (workspace spec 107): what the remote of rmu-mfe-tactical has open, and where its step buttons go.
-  const [declaring, setDeclaring] = useState<{ actorId: string; anchorEl: HTMLElement | null } | null>(null);
+  // What the remote of the combat dashboard is asked to declare: its whole palette, or one entry of it.
+  const [declaring, setDeclaring] = useState<{
+    actorId: string;
+    anchorEl: HTMLElement | null;
+    entryKey?: string;
+    requestId?: number;
+  } | null>(null);
+  const [barBusy, setBarBusy] = useState(false);
   const [openAction, setOpenAction] = useState<{
     id: string;
     targeting: { distances: Record<string, number>; targetId?: string | null } | null;
@@ -368,6 +383,26 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const dimensions = parseDimensions(dimensionText);
   const canAct = game.access !== 'read' && game.status !== 'finished';
   const entries = useMemo(() => movementEntries(actions ?? [], board.movements ?? []), [actions, board.movements]);
+  // The buttons of the action bar of the selected actor (workspace spec 110).
+  const selectedBar = useMemo(() => {
+    if (!selectedActor) return null;
+    const phaseNow = game.status === 'in_progress' ? Number(/^phase_(\d+)$/.exec(game.phase)?.[1]) || null : null;
+    const profile = profiles.get(selectedActor.id);
+    return actionBar({
+      actor: roundActors.find((actor) => actor.actorId === selectedActor.id),
+      actions: (roundActions ?? []).filter((action) => action.actorId === selectedActor.id),
+      phase: phaseNow,
+      placed: !!layout.positions[selectedActor.id],
+      mayMove:
+        phaseNow !== null &&
+        canDeclareMovement(
+          entries.filter((entry) => entry.action.actorId === selectedActor.id),
+          phaseNow
+        ),
+      npc: selectedActor.type === 'npc',
+      caster: profile?.kind === 'character' ? profile.caster : undefined,
+    });
+  }, [selectedActor, game.status, game.phase, profiles, roundActors, roundActions, layout.positions, entries]);
   const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
   // How far the selected actor gets in a phase at each pace: a guide to choose where it goes.
   const selectedBmr = selectedActor ? rates.get(selectedActor.id) : undefined;
@@ -435,19 +470,18 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     });
   }
 
+  /**
+   * Opens an action to resolve it. The target of an attack is chosen then, not when it is declared (workspace spec 110):
+   * one without a target first asks for it with a click on the map, and the distances are the ones of that moment.
+   */
   function openActionById(actionId: string) {
     const action = roundActions?.find((each) => each.id === actionId);
-    openInDialog(action ?? { id: actionId, actorId: selectedId ?? '' });
-  }
-
-  /** Declared with the palette: an attack first asks for its target on the board (decision 5), the rest open at once. */
-  function handleDeclared(action: { id: string; actorId: string; actionType: string }) {
-    setDeclaring(null);
-    void reloadActions();
-    const attack = action.actionType === 'melee_attack' || action.actionType === 'ranged_attack';
-    if (!attack || !layout.positions[action.actorId]) {
-      // A movement waits for its destination in the panel.
-      if (action.actionType !== 'movement') openInDialog(action);
+    if (!action) {
+      openInDialog({ id: actionId, actorId: selectedId ?? '' });
+      return;
+    }
+    if (!canAct || !needsTarget(action) || !layout.positions[action.actorId]) {
+      openInDialog(action);
       return;
     }
     setPick({
@@ -460,6 +494,70 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       },
       onCancel: () => openInDialog(action),
     });
+  }
+
+  /** Declared with the combat dashboard: nothing opens by itself, the action waits in its button (decision 4). */
+  function handleDeclared() {
+    setDeclaring(null);
+    void reloadActions();
+  }
+
+  async function runBar(work: () => Promise<void>) {
+    setBarBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      notify.error(error);
+    } finally {
+      setBarBusy(false);
+    }
+  }
+
+  /** A movement is declared with its destination: a click on the map. */
+  function declareMove(actor: BoardActor, free: boolean) {
+    const phaseStart = Number(/^phase_(\d+)$/.exec(game.phase)?.[1]);
+    if (!phaseStart) return;
+    setPick({
+      hint: t('board-move-hint-destination', { name: actor.name }),
+      onPoint: (destination) =>
+        void runBar(async () => {
+          const action = await declareMovement(
+            { gameId: game.id, actorId: actor.id, phase: phaseStart, free },
+            authRef.current
+          );
+          try {
+            const target = { actorId: actor.id, round: game.round, destination };
+            onBoard(await setBoardMovement(game.id, action.id, target, authRef.current));
+          } finally {
+            // Declared in Tactical even when the board could not keep its destination.
+            await reloadActions();
+            setCombatToken((token) => token + 1);
+          }
+        }),
+    });
+  }
+
+  /** Turns the actor to face the point clicked on the map. */
+  function faceActor(actor: BoardActor) {
+    const position = layout.positions[actor.id];
+    if (!position) return;
+    setPick({
+      hint: t('board-face-hint', { name: actor.name }),
+      onPoint: (point) =>
+        void runBar(async () =>
+          onBoard(await setActorFacing(game.id, actor.id, facingTowards(position, point), authRef.current))
+        ),
+    });
+  }
+
+  /** A button of the action bar: it opens its action when one is not over, and declares otherwise. */
+  function pressBar(actor: BoardActor, button: BarButton, anchorEl: HTMLElement) {
+    if (button.openActionId) openActionById(button.openActionId);
+    else if (button.key === 'face') faceActor(actor);
+    else if (button.key === 'movement' || button.key === 'free-movement')
+      declareMove(actor, button.key === 'free-movement');
+    else if (button.key === 'more') setDeclaring({ actorId: actor.id, anchorEl });
+    else setDeclaring({ actorId: actor.id, anchorEl, entryKey: button.key, requestId: Date.now() });
   }
 
   /** A movement resolved in the dialog: its token covers the distance towards the destination (workspace spec 106). */
@@ -983,6 +1081,16 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                       : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
+          {!editing && canAct && selectedActor && selectedBar && (
+            <ActionBar
+              actorName={selectedActor.name}
+              buttons={selectedBar}
+              disabled={barBusy || combatUnavailable}
+              pick={pick}
+              onCancelPick={cancelPick}
+              onPress={(button, anchorEl) => pressBar(selectedActor, button, anchorEl)}
+            />
+          )}
         </Box>
 
         <Stack
@@ -1098,17 +1206,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   bmr={rates.get(selectedActor.id)}
                   canAct={canAct}
                   picking={!!pick}
-                  cancelPickLabel={pick?.cancelLabel}
                   onPick={setPick}
-                  onCancelPick={cancelPick}
                   onOpenAction={openActionById}
-                  onDeclare={(anchorEl) => setDeclaring({ actorId: selectedActor.id, anchorEl })}
                   combatUnavailable={combatUnavailable}
                   onBoard={onBoard}
-                  onActionsChanged={async () => {
-                    await reloadActions();
-                    setCombatToken((token) => token + 1);
-                  }}
                   pacesShown={showPaces}
                   onOpenDashboard={onBack}
                 />
