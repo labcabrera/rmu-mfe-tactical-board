@@ -29,5 +29,5 @@ export default {
     ],
   },
   plugins: [new HtmlWebpackPlugin({ template: './src/app/index.html' })],
-  devServer: { host: '127.0.0.1', port: 8080 },
+  devServer: { host: '127.0.0.1', port: 3012 },
 };

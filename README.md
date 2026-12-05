@@ -12,7 +12,7 @@ pnpm install
 pnpm start
 ```
 
-Open [the local prototype](http://127.0.0.1:8080). Use `pnpm typecheck` to check types and `pnpm build` to produce the static application in `dist/`.
+Open [the local prototype](http://127.0.0.1:3012). Use `pnpm typecheck` to check types and `pnpm build` to produce the static application in `dist/`.
 
 Drag anywhere on the board to pan the map. Use **+** and **−** in the bottom-right to zoom. Use **Hide sidebar** to give the board all the available space and **Show sidebar** to reopen the round and actions panel.
 
