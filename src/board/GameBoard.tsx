@@ -20,6 +20,8 @@ export type BoardToken = {
   name: string;
   position: Point;
   imageUrl?: string;
+  /** Tried when `imageUrl` does not load (a thumbnail that was never built). */
+  imageFallbackUrl?: string;
   color?: string;
   turn?: boolean;
   /** Out of the fight: drawn faded. */
@@ -175,8 +177,10 @@ function drawToken(
     ctx.fillText(tokenInitials(token.name), 0, 0);
   }
   ctx.restore();
-  ctx.strokeStyle = selected ? accent : '#c8c4ac';
-  ctx.lineWidth = selected ? 4 : 2;
+  // An image hides the color of the side: the edge of the token carries it.
+  const pictured = !!image?.complete && image.naturalWidth > 0;
+  ctx.strokeStyle = selected ? accent : pictured ? (token.color ?? '#c8c4ac') : '#c8c4ac';
+  ctx.lineWidth = selected ? 4 : pictured ? 3 : 2;
   ctx.stroke();
   if (token.targeted) {
     ctx.beginPath();
@@ -224,7 +228,7 @@ export function GameBoard({
   const [startingPositions] = useState(() => tokens.map(({ position }) => position));
   const selected = tokens.find(({ id }) => id === selectedId);
   const selectedSceneryId = editor?.selection?.type === 'scenery' ? editor.selection.id : undefined;
-  const imageKey = tokens.map(({ imageUrl }) => imageUrl ?? '').join('|');
+  const imageKey = tokens.map(({ imageUrl, imageFallbackUrl }) => `${imageUrl ?? ''}>${imageFallbackUrl ?? ''}`).join('|');
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -244,15 +248,24 @@ export function GameBoard({
 
   useEffect(() => {
     const loading = new Map<string, HTMLImageElement>();
-    for (const { imageUrl: url } of tokens) {
+    for (const { imageUrl: url, imageFallbackUrl: fallback } of tokens) {
       if (!url || loading.has(url)) continue;
       const image = new Image();
       image.onload = () => setImages(new Map(loading));
+      image.onerror = () => {
+        image.onerror = null;
+        if (fallback && fallback !== url) image.src = fallback;
+      };
       loading.set(url, image);
       image.src = url;
     }
     setImages(new Map());
-    return () => { for (const image of loading.values()) image.onload = null; };
+    return () => {
+      for (const image of loading.values()) {
+        image.onload = null;
+        image.onerror = null;
+      }
+    };
     // Only the set of images matters: a token that moves keeps its image.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageKey]);

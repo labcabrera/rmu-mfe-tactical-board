@@ -18,6 +18,8 @@ export type RoundAction = {
 export type RoundActor = {
   actorId: string;
   npcId?: string;
+  /** Path of its image, as Tactical stores it. */
+  imageUrl?: string;
   /** Total of the initiative, null until it is rolled. */
   initiative: number | null;
   effects: { status: string; value?: number }[];

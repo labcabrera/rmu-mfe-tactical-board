@@ -15,6 +15,7 @@ const apiTacticalUrl = process.env.RMU_API_TACTICAL_URI;
 type ActorRoundDto = {
   actorId: string;
   npcId?: string;
+  imageUrl?: string;
   initiative?: { roll?: number; total?: number };
   effects?: { status: string; value?: number }[];
   apCapacity?: number[];
@@ -36,6 +37,7 @@ export async function fetchRoundActors(gameId: string, round: number, auth: Auth
   return (page.content ?? []).map((actorRound) => ({
     actorId: actorRound.actorId,
     npcId: actorRound.npcId,
+    imageUrl: actorRound.imageUrl,
     // Without a roll the total is only the base: the actor has not declared its initiative.
     initiative: actorRound.initiative?.roll ? (actorRound.initiative.total ?? null) : null,
     effects: actorRound.effects ?? [],
