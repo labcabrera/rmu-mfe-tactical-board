@@ -106,7 +106,8 @@ interface Props {
   destination?: Point;
   movementRange?: number;
   pickingDestination?: boolean;
-  onSelect(id: string): void;
+  /** A token was clicked, or null: the click was on anything else. */
+  onSelect(id: string | null): void;
   onDestination?(point: Point): void;
 }
 
@@ -442,7 +443,12 @@ export function GameBoard({
     if (!view || current.dragging) return;
 
     const point = pointFromClient({ x: event.clientX, y: event.clientY }, event.currentTarget, view, true);
-    if (!point || !isOnBoard(point, board)) return;
+    if (!point) return;
+    if (!isOnBoard(point, board)) {
+      // A click outside the map, like one on empty ground, lets go of the selected token.
+      if (!editor && !pickingDestination) onSelect(null);
+      return;
+    }
     if (editor) {
       if (editor.placingToken) editor.onPlaceToken?.(editor.placingToken, point);
       else if (editor.placing) editor.onPlace(editor.placing, point);
@@ -453,8 +459,8 @@ export function GameBoard({
       onDestination?.({ x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 });
       return;
     }
-    const hit = tokenAt(point);
-    if (hit) onSelect(hit.id);
+    // A click on anything but a token deselects.
+    onSelect(tokenAt(point)?.id ?? null);
   }
 
   function allowSceneryDrop(event: DragEvent<HTMLCanvasElement>) {

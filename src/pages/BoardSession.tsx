@@ -307,8 +307,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     setPick(null);
   }
 
-  function selectActor(id: string) {
-    setSelection({ type: 'character', id });
+  function selectActor(id: string | null) {
+    setSelection(id === null ? null : { type: 'character', id });
     setPick(null);
   }
 

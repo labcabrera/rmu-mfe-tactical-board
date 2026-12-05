@@ -318,7 +318,8 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
             destination={editing ? undefined : destination}
             movementRange={editing ? undefined : activePace?.feetPerPhase}
             pickingDestination={!editing && (draft?.picking ?? false)}
-            onSelect={selectCharacter}
+            // The demo always keeps a character selected.
+            onSelect={(id) => id && selectCharacter(id)}
             onDestination={(point) => setDraft((current) => current && { ...current, destination: point })}
           />
           <Box sx={{
