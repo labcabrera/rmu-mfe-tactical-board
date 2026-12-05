@@ -14,7 +14,15 @@ import {
 } from './boardScenery';
 
 /** A token on the board: an actor of the game at a position, in feet. */
-export type BoardToken = { id: string; name: string; position: Point; imageUrl?: string; color?: string };
+/** `turn`: the actor is the next to declare in the phase, and its token gets a ring. */
+export type BoardToken = {
+  id: string;
+  name: string;
+  position: Point;
+  imageUrl?: string;
+  color?: string;
+  turn?: boolean;
+};
 type Token = BoardToken;
 /** A circle around the selected token, with its label on it. */
 export type BoardRange = { radius: number; label: string };
@@ -60,6 +68,7 @@ function drawPath(ctx: CanvasRenderingContext2D, path: BoardPath, scale: number)
 const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
+const turnColor = '#f0a83a';
 /** Slowest pace first: cool to warm. */
 const rangeColors = ['#8fb7c9', '#9ccf9a', '#d8d48a', '#e9bd73', '#e59a66', '#e07a6a'];
 
@@ -147,6 +156,13 @@ function drawToken(
   ctx.strokeStyle = selected ? accent : '#c8c4ac';
   ctx.lineWidth = selected ? 4 : 2;
   ctx.stroke();
+  if (token.turn) {
+    ctx.beginPath();
+    ctx.arc(0, 0, tokenRadius + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = turnColor;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
 
   ctx.font = selected ? 'bold 14px system-ui' : '600 13px system-ui';
   ctx.textAlign = 'center';

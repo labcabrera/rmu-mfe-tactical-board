@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from 'react-oidc-context';
-import { Box, Button, ButtonBase, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
+import {
+  Box,
+  Button,
+  ButtonBase,
+  Chip,
+  Paper,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from '@mui/material';
 import { apiErrorCode, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
@@ -18,7 +30,17 @@ import { clampToBoard, type BoardDimensions, type Point } from '../board/geometr
 import { useBoardText } from '../i18n';
 import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
 import { feet, movementEntries, paceRanges } from '../movement/movement';
-import { fetchBaseMovementRates, fetchMovementActions, type MovementAction } from '../movement/tactical.api';
+import RoundControls from '../round/RoundControls';
+import {
+  missingInitiatives,
+  phaseDeclarations,
+  sortActors,
+  type ActorProfile,
+  type ActorSort,
+  type RoundAction,
+  type RoundActor,
+} from '../round/round';
+import { fetchActorProfiles, fetchRoundActions, fetchRoundActors } from '../round/round.api';
 
 interface Props {
   game: BoardGame;
@@ -81,6 +103,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   authRef.current = auth;
   const notify = useNotify();
   const t = useBoardText();
+  // Professions, NPC categories and other texts shared by the MFEs are in the common namespace.
+  const { t: commonText } = useTranslation();
   const { ref, height } = useRemainingHeight();
 
   const [editing, setEditing] = useState(false);
@@ -97,8 +121,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [placingToken, setPlacingToken] = useState<string | null>(null);
   const nextSceneryId = useRef(0);
   // Movement (workspace spec 106): the actions of the round in Tactical and the click the panel is waiting for.
-  const [actions, setActions] = useState<MovementAction[] | null>(null);
-  const [rates, setRates] = useState<Map<string, number>>(() => new Map());
+  const [roundActions, setRoundActions] = useState<RoundAction[] | null>(null);
+  const [roundActors, setRoundActors] = useState<RoundActor[]>([]);
+  const [profiles, setProfiles] = useState<Map<string, ActorProfile>>(() => new Map());
+  const [sort, setSort] = useState<ActorSort>('name');
   const [pick, setPick] = useState<PickRequest | null>(null);
 
   // The stored board is the layout shown, unless it is being edited: a movement or another session changed it.
@@ -116,12 +142,12 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
 
   const reloadActions = useCallback(async () => {
     try {
-      const [loaded, bmr] = await Promise.all([
-        fetchMovementActions(game.id, game.round, authRef.current),
-        fetchBaseMovementRates(game.id, game.round, authRef.current).catch(() => new Map<string, number>()),
+      const [loaded, actors] = await Promise.all([
+        fetchRoundActions(game.id, game.round, authRef.current),
+        fetchRoundActors(game.id, game.round, authRef.current).catch(() => [] as RoundActor[]),
       ]);
-      setActions(loaded);
-      setRates(bmr);
+      setRoundActions(loaded);
+      setRoundActors(actors);
     } catch (error) {
       // The board still shows the layout without them.
       console.error('[tactical-board] The movements of the round could not be loaded', error);
@@ -131,6 +157,19 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   useEffect(() => {
     void reloadActions();
   }, [reloadActions, game.phase, board.version]);
+
+  // Level, profession and race do not change during the game: loaded once for the actors it has.
+  const profileKey = `${game.actors.map((actor) => actor.id).join(',')}|${roundActors.map((actor) => actor.npcId ?? '').join(',')}`;
+  useEffect(() => {
+    let current = true;
+    fetchActorProfiles(game.actors, roundActors, authRef.current)
+      .then((loaded) => current && setProfiles(loaded))
+      .catch((error) => console.error('[tactical-board] The actor profiles could not be loaded', error));
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileKey]);
 
   // What another session saved shows up when the window gets the focus back; never over unsaved edits.
   useEffect(() => {
@@ -147,14 +186,46 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   }, [editing, onRefresh]);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
+  const actions = useMemo(
+    () => roundActions && roundActions.filter((action) => action.actionType === 'movement'),
+    [roundActions]
+  );
+  const rates = useMemo(
+    () =>
+      new Map(roundActors.flatMap(({ actorId, bmr }) => (typeof bmr === 'number' ? [[actorId, bmr] as const] : []))),
+    [roundActors]
+  );
+  const initiatives = useMemo(
+    () => new Map(roundActors.map(({ actorId, initiative }) => [actorId, initiative])),
+    [roundActors]
+  );
+  const phaseNumber = Number(/^phase_(\d+)$/.exec(game.phase)?.[1] ?? 0);
+  // Who has declared in the current phase and whose turn it is, as in the combat dashboard.
+  const declarations = useMemo(
+    () =>
+      phaseNumber > 0 && game.status === 'in_progress' && roundActions
+        ? phaseDeclarations(roundActors, roundActions, phaseNumber)
+        : undefined,
+    [phaseNumber, game.status, roundActors, roundActions]
+  );
   const actorsById = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor])), [game.actors]);
   const tokens = useMemo<BoardToken[]>(
     () =>
       game.actors.flatMap((actor) => {
         const position = layout.positions[actor.id];
-        return position ? [{ id: actor.id, name: actor.name, position, color: colors.get(actor.id) }] : [];
+        return position
+          ? [
+              {
+                id: actor.id,
+                name: actor.name,
+                position,
+                color: colors.get(actor.id),
+                turn: !editing && declarations?.get(actor.id) === 'turn',
+              },
+            ]
+          : [];
       }),
-    [game.actors, layout.positions, colors]
+    [game.actors, layout.positions, colors, declarations, editing]
   );
   const unplaced = game.actors.filter((actor) => !layout.positions[actor.id]);
   const selectedActor = selection?.type === 'character' ? actorsById.get(selection.id) : undefined;
@@ -329,39 +400,77 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
 
   const phase = /^phase_(\d+)$/.exec(game.phase)?.[1];
 
-  const actorButton = (actor: BoardActor, active: boolean, onClick: () => void) => (
-    <Box component="li" key={actor.id}>
-      <ButtonBase
-        onClick={onClick}
-        aria-pressed={active}
-        sx={{
-          width: '100%',
-          display: 'flex',
-          justifyContent: 'flex-start',
-          gap: 1,
-          px: 1,
-          py: 0.6,
-          borderRadius: 1,
-          border: 1,
-          borderColor: active ? 'primary.main' : 'transparent',
-          '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' },
-        }}
-      >
-        <Box
-          aria-hidden
-          sx={{ width: 14, height: 14, flexShrink: 0, borderRadius: '50%', bgcolor: colors.get(actor.id) }}
-        />
-        <Box sx={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
-          <Typography variant="body2" sx={{ fontWeight: active ? 700 : 500, overflowWrap: 'anywhere' }}>
-            {actor.name}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {actor.faction.name}
-          </Typography>
-        </Box>
-      </ButtonBase>
-    </Box>
-  );
+  /** Level, profession and race of a character, category and level of an NPC; the faction when they are not known. */
+  const actorSummary = (actor: BoardActor) => {
+    const profile = profiles.get(actor.id);
+    if (!profile) return actor.faction.name;
+    if (profile.kind === 'npc') {
+      return `${commonText(`npc-category-${profile.category}`)} · ${commonText('level')} ${profile.level}`;
+    }
+    const profession = t('board-actor-profession', {
+      profession: commonText(profile.professionId),
+      level: profile.level,
+    });
+    return profile.race ? `${profession} · ${profile.race}` : profession;
+  };
+
+  const actorButton = (actor: BoardActor, active: boolean, onClick: () => void) => {
+    const declaration = editing ? undefined : declarations?.get(actor.id);
+    const initiative = initiatives.get(actor.id);
+    const turn = declaration === 'turn';
+    return (
+      <Box component="li" key={actor.id}>
+        <ButtonBase
+          onClick={onClick}
+          aria-pressed={active}
+          sx={{
+            width: '100%',
+            display: 'flex',
+            justifyContent: 'flex-start',
+            gap: 1,
+            px: 1,
+            py: 0.6,
+            borderRadius: 1,
+            border: 1,
+            borderColor: active ? 'primary.main' : turn ? 'warning.main' : 'transparent',
+            '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' },
+          }}
+        >
+          <Box
+            aria-hidden
+            sx={{ width: 14, height: 14, flexShrink: 0, borderRadius: '50%', bgcolor: colors.get(actor.id) }}
+          />
+          <Box sx={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+            <Typography variant="body2" sx={{ fontWeight: active ? 700 : 500, overflowWrap: 'anywhere' }}>
+              {actor.name}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" component="div">
+              {actorSummary(actor)}
+            </Typography>
+            {declaration && (
+              <Chip
+                size="small"
+                variant={turn ? 'filled' : 'outlined'}
+                color={turn ? 'warning' : declaration === 'declared' ? 'success' : 'default'}
+                label={t(`board-declaration-${declaration}`)}
+                sx={{ mt: 0.5, height: 20 }}
+              />
+            )}
+          </Box>
+          {typeof initiative === 'number' && (
+            <Box sx={{ flexShrink: 0, textAlign: 'right' }} aria-label={t('board-initiative-of', { initiative })}>
+              <Typography sx={{ fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
+                {initiative}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" aria-hidden>
+                {t('board-initiative-short')}
+              </Typography>
+            </Box>
+          )}
+        </ButtonBase>
+      </Box>
+    );
+  };
 
   return (
     <Box
@@ -404,6 +513,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           </>
         ) : (
           <>
+            {canEdit && game.status === 'in_progress' && (
+              <RoundControls
+                game={game}
+                missingInitiatives={missingInitiatives(roundActors).length}
+                withoutAction={
+                  [...(declarations?.values() ?? [])].filter((declaration) => declaration !== 'declared').length
+                }
+                openMovements={entries.filter(({ state }) => state === 'open' || state === 'to-place').length}
+                onAdvanced={() => onRefresh(true)}
+              />
+            )}
             {canEdit && (
               <Button
                 variant="contained"
@@ -639,18 +759,36 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 </Paper>
               )}
               <Paper component="section" variant="outlined" aria-labelledby="board-actors" sx={{ p: 2 }}>
-                <Typography id="board-actors" component="h2" sx={{ fontWeight: 700 }}>
-                  {t('board-actors')}
-                </Typography>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                  <Typography id="board-actors" component="h2" sx={{ fontWeight: 700 }}>
+                    {t('board-actors')}
+                  </Typography>
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    value={sort}
+                    aria-label={t('board-sort')}
+                    onChange={(_, next: ActorSort | null) => next && setSort(next)}
+                  >
+                    <ToggleButton value="name" sx={{ py: 0.25 }}>
+                      {t('board-sort-name')}
+                    </ToggleButton>
+                    <ToggleButton value="initiative" sx={{ py: 0.25 }}>
+                      {t('board-sort-initiative')}
+                    </ToggleButton>
+                  </ToggleButtonGroup>
+                </Stack>
                 {tokens.length === 0 ? (
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                     {t('board-actors-none')}
                   </Typography>
                 ) : (
                   <Stack component="ul" spacing={0.25} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
-                    {game.actors
-                      .filter((actor) => layout.positions[actor.id])
-                      .map((actor) => actorButton(actor, selectedActor?.id === actor.id, () => selectActor(actor.id)))}
+                    {sortActors(
+                      game.actors.filter((actor) => layout.positions[actor.id]),
+                      sort,
+                      initiatives
+                    ).map((actor) => actorButton(actor, selectedActor?.id === actor.id, () => selectActor(actor.id)))}
                   </Stack>
                 )}
               </Paper>

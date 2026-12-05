@@ -92,3 +92,21 @@ When a token is selected outside the editor, the board SHALL draw around it one 
 - **WHEN** the user selects the token of an actor with a base movement rate of 22′
 - **THEN** the board draws circles at 2.8′, 5.5′, 11′, 16.5′, 22′ and 27.5′ around it, labeled from Creep to Dash.
 
+### Requirement: Round of the game on the board
+
+The list of actors on the board SHALL show for each one its initiative once rolled, and its level, profession and race (category and level for an NPC; the faction when the user cannot read them). The user SHALL be able to sort the list by name or by initiative. During a phase each actor able to act SHALL show whether it has an action in it, and the one with the highest initiative among those without one SHALL stand out in the list and on its token.
+
+#### Scenario: Sort by initiative
+
+- **WHEN** the user chooses the order by initiative
+- **THEN** the actors are listed from the highest initiative to the lowest, those without one last.
+
+### Requirement: Step of the round from the board
+
+Whoever manages a game in progress SHALL be able to roll the initiatives and to start the next phase, the upkeep or the next round from the board. The first phase SHALL wait for the initiatives, and leaving a phase with actors without an action or movements not resolved or placed SHALL ask for confirmation.
+
+#### Scenario: Start the next phase
+
+- **WHEN** the manager starts the next phase with every actor declared
+- **THEN** Tactical moves the game on and the board shows the new phase.
+
