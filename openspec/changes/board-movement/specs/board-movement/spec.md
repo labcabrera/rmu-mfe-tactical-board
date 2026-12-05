@@ -68,3 +68,27 @@ For a user who only reads the game, the board SHALL show the arrows, the trails 
 
 - **WHEN** a user with read access selects a token with a declared movement
 - **THEN** the panel shows the movement and its state without buttons.
+
+### Requirement: One movement in progress per actor
+
+The application SHALL NOT offer to declare a movement for an actor that has a movement waiting to be resolved or placed. In one phase an actor SHALL be able to declare one movement and one free movement at most.
+
+#### Scenario: A movement is waiting
+
+- **WHEN** the user selects a token with a declared movement that is not resolved
+- **THEN** Move and Free movement are disabled and the panel says to finish the movement in progress first.
+
+#### Scenario: Second movement in the same phase
+
+- **WHEN** the user selects a token whose movement of this phase is resolved and placed
+- **THEN** Move is disabled and Free movement is available.
+
+### Requirement: Reach of the selected token by pace
+
+When a token is selected outside the editor, the board SHALL draw around it one circle for each pace (creep, walk, jog, run, sprint and dash) at the distance its actor covers in one phase at that pace, labeled with the pace and the distance in feet.
+
+#### Scenario: Select a token
+
+- **WHEN** the user selects the token of an actor with a base movement rate of 22′
+- **THEN** the board draws circles at 2.8′, 5.5′, 11′, 16.5′, 22′ and 27.5′ around it, labeled from Creep to Dash.
+

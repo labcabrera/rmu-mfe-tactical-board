@@ -41,6 +41,27 @@ export function movementEntries(actions: MovementAction[], movements: BoardMovem
     });
 }
 
+/** Table 5-3 of the rules: base movement rates covered in a round at each pace. A phase is a quarter of a round. */
+const pacesPerRound = { creep: 0.5, walk: 1, jog: 2, run: 3, sprint: 4, dash: 5 } as const;
+export type Pace = keyof typeof pacesPerRound;
+export type PaceRange = { pace: Pace; distance: number };
+
+/** How far an actor gets in one phase at each pace, in feet, slowest first. Only a guide: Tactical gives the distance. */
+export function paceRanges(bmr: number): PaceRange[] {
+  return (Object.keys(pacesPerRound) as Pace[]).map((pace) => ({ pace, distance: (bmr * pacesPerRound[pace]) / 4 }));
+}
+
+/**
+ * Whether the actor may declare another movement of that kind now: not while one of its movements is waiting to be
+ * resolved or placed, and one normal and one free movement at most in a phase.
+ */
+export function canDeclareMovement(entries: MovementEntry[], phase: number, free: boolean): boolean {
+  return !entries.some(
+    ({ action, state }) =>
+      state === 'open' || state === 'to-place' || (action.phaseStart === phase && action.freeAction === free)
+  );
+}
+
 const tenth = (value: number) => Math.round(value * 10) / 10;
 
 /**

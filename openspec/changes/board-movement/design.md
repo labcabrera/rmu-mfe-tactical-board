@@ -7,6 +7,7 @@
 - The board API stores, per movement action, where it started, its destination and where it ended. These writes take no version, so two participants moving different tokens do not conflict; the editor of the layout still does.
 - The token lands `distance` feet from where the movement started, on the line to the destination, or on the destination when it is closer. A movement resolved without distance is removed from the board.
 - A movement resolved in the dashboard has no destination: the board draws a circle of its distance around the token and the click gives the direction.
-- While a destination is being chosen for a new movement, the circle shows the base movement rate of the actor as a reference. The real reach depends on the pace chosen in the form.
+- A selected token shows one circle per pace: the base movement rate times the pace of Table 5-3, over the four phases of a round. They are a guide to choose the destination; the real distance is the one Tactical gives for the pace chosen in the form.
+- The board offers one movement at a time per actor, and one normal and one free movement per phase. Tactical keeps its own rules: this only keeps the board from piling up declarations.
 - The session no longer restarts when the stored board changes: it shows the stored layout whenever it is not editing.
 - Board units become feet: one unit is drawn at 7.62 px, so everything keeps its physical size, and a token is 5' wide.

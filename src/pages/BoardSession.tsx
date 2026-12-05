@@ -5,7 +5,7 @@ import { apiErrorCode, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
-import { GameBoard, type BoardPath, type BoardToken } from '../board/GameBoard';
+import { GameBoard, type BoardPath, type BoardRange, type BoardToken } from '../board/GameBoard';
 import {
   isSceneryKind,
   type BoardSelection,
@@ -17,7 +17,7 @@ import { actorColors } from '../board/deployment';
 import { clampToBoard, type BoardDimensions, type Point } from '../board/geometry';
 import { useBoardText } from '../i18n';
 import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
-import { movementEntries } from '../movement/movement';
+import { feet, movementEntries, paceRanges } from '../movement/movement';
 import { fetchBaseMovementRates, fetchMovementActions, type MovementAction } from '../movement/tactical.api';
 
 interface Props {
@@ -164,6 +164,18 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const canAct = game.access !== 'read' && game.status !== 'finished';
   const entries = useMemo(() => movementEntries(actions ?? [], board.movements ?? []), [actions, board.movements]);
   const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
+  // How far the selected actor gets in a phase at each pace: a guide to choose where it goes.
+  const selectedBmr = selectedActor ? rates.get(selectedActor.id) : undefined;
+  const ranges = useMemo<BoardRange[] | undefined>(
+    () =>
+      selectedBmr
+        ? paceRanges(selectedBmr).map(({ pace, distance }) => ({
+            radius: distance,
+            label: `${t(`board-pace-${pace}`)} ${feet(distance)}`,
+          }))
+        : undefined,
+    [selectedBmr, t]
+  );
   const paths = useMemo<BoardPath[]>(() => {
     // A movement whose action is gone from the round (deleted in the combat dashboard) is not drawn.
     const known = actions && new Set(actions.map((action) => action.id));
@@ -441,6 +453,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             tokens={tokens}
             scenery={layout.scenery}
             paths={editing ? undefined : paths}
+            ranges={editing || pick?.range !== undefined ? undefined : ranges}
             movementRange={editing ? undefined : pick?.range}
             pickingDestination={!editing && !!pick}
             onDestination={(point) => {

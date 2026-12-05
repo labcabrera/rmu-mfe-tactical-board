@@ -7,7 +7,7 @@ import type { Point } from '../board/geometry';
 import { useBoardText } from '../i18n';
 import RemoteMovementAction from './RemoteMovementAction';
 import { placeBoardMovement, removeBoardMovement, setBoardMovement } from './board-movement.api';
-import { feet, landingPoint, type MovementEntry } from './movement';
+import { canDeclareMovement, feet, landingPoint, type MovementEntry } from './movement';
 import { declareMovement } from './tactical.api';
 
 /** A click on the map the panel is waiting for: `range` draws a circle of that many feet around the token. */
@@ -78,7 +78,6 @@ const MovementPanel = ({
   function declare(free: boolean) {
     if (phase === null) return;
     onPick({
-      range: bmr,
       hint: t('board-move-hint-destination', { name: actor.name }),
       onPoint: (destination) =>
         void run(async () => {
@@ -96,7 +95,6 @@ const MovementPanel = ({
 
   function changeDestination(entry: MovementEntry) {
     onPick({
-      range: bmr,
       hint: t('board-move-hint-destination', { name: actor.name }),
       onPoint: (destination) =>
         void run(async () =>
@@ -155,6 +153,8 @@ const MovementPanel = ({
   }
 
   const disabled = busy || picking;
+  const mayMove = phase !== null && canDeclareMovement(entries, phase, false);
+  const mayMoveFree = phase !== null && canDeclareMovement(entries, phase, true);
 
   return (
     <Paper component="section" variant="outlined" aria-labelledby="board-movement" sx={{ p: 2 }}>
@@ -163,7 +163,7 @@ const MovementPanel = ({
       </Typography>
       {bmr !== undefined && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {t('board-move-bmr', { bmr: feet(bmr) })}
+          {t('board-move-bmr', { bmr: feet(bmr) })} {t('board-move-paces')}
         </Typography>
       )}
       {!position && (
@@ -247,13 +247,18 @@ const MovementPanel = ({
 
       {canDeclare && (
         <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-          <Button variant="contained" disabled={disabled} onClick={() => declare(false)}>
+          <Button variant="contained" disabled={disabled || !mayMove} onClick={() => declare(false)}>
             {t('board-move-declare')}
           </Button>
-          <Button variant="outlined" disabled={disabled} onClick={() => declare(true)}>
+          <Button variant="outlined" disabled={disabled || !mayMoveFree} onClick={() => declare(true)}>
             {t('board-move-declare-free')}
           </Button>
         </Stack>
+      )}
+      {canDeclare && (!mayMove || !mayMoveFree) && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          {t('board-move-one-at-a-time')}
+        </Typography>
       )}
       {picking && (
         <Button sx={{ mt: 1 }} onClick={() => onPick(null)}>

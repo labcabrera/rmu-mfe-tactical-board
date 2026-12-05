@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardMovement } from '../api/board.dto';
-import { feet, landingPoint, movementEntries, movementState } from './movement';
+import { canDeclareMovement, feet, landingPoint, movementEntries, movementState, paceRanges } from './movement';
 import type { MovementAction } from './tactical.api';
 
 const board = { width: 500, height: 350, grid: 5 };
@@ -69,6 +69,38 @@ describe('movementEntries', () => {
       ['late', 'to-place', 40],
     ]);
     expect(entries[0].movement).toBeUndefined();
+  });
+});
+
+describe('paceRanges', () => {
+  it('gives the distance of a phase at each pace, slowest first', () => {
+    expect(paceRanges(22).map(({ pace, distance }) => [pace, distance])).toEqual([
+      ['creep', 2.75],
+      ['walk', 5.5],
+      ['jog', 11],
+      ['run', 16.5],
+      ['sprint', 22],
+      ['dash', 27.5],
+    ]);
+  });
+});
+
+describe('canDeclareMovement', () => {
+  const placed = movement({ to: { x: 50, y: 10 } });
+
+  it('waits for the movements in progress', () => {
+    expect(canDeclareMovement([], 2, false)).toBe(true);
+    expect(canDeclareMovement(movementEntries([action()], []), 2, false)).toBe(false);
+    expect(canDeclareMovement(movementEntries([action()], []), 2, true)).toBe(false);
+    expect(canDeclareMovement(movementEntries([resolved(40)], []), 2, true)).toBe(false);
+    expect(canDeclareMovement(movementEntries([resolved(40)], [placed]), 2, false)).toBe(true);
+  });
+
+  it('allows one normal and one free movement in a phase', () => {
+    const done = movementEntries([resolved(40)], [placed]);
+    expect(canDeclareMovement(done, 1, false)).toBe(false);
+    expect(canDeclareMovement(done, 1, true)).toBe(true);
+    expect(canDeclareMovement(movementEntries([resolved(0, { freeAction: true })], []), 1, true)).toBe(false);
   });
 });
 

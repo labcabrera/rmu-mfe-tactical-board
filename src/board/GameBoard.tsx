@@ -16,6 +16,9 @@ import {
 /** A token on the board: an actor of the game at a position, in feet. */
 export type BoardToken = { id: string; name: string; position: Point; imageUrl?: string; color?: string };
 type Token = BoardToken;
+/** A circle around the selected token, with its label on it. */
+export type BoardRange = { radius: number; label: string };
+
 /** A movement drawn on the board: an arrow to where it goes while `pending`, the trail it left once done. */
 export type BoardPath = { id: string; from: Point; to: Point; pending: boolean; color?: string };
 
@@ -57,6 +60,8 @@ function drawPath(ctx: CanvasRenderingContext2D, path: BoardPath, scale: number)
 const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
+/** Slowest pace first: cool to warm. */
+const rangeColors = ['#8fb7c9', '#9ccf9a', '#d8d48a', '#e9bd73', '#e59a66', '#e07a6a'];
 
 type BoardView = { viewport: Viewport; camera: Camera; pixelRatio: number };
 type PointerGesture = {
@@ -81,6 +86,8 @@ interface Props {
   board: BoardDimensions;
   tokens: Token[];
   scenery: Scenery[];
+  /** Reach of the selected token at each pace, in feet: one labeled circle each. */
+  ranges?: BoardRange[];
   /** Movements of the round (workspace spec 106). */
   paths?: BoardPath[];
   editor?: EditorInteractions;
@@ -158,7 +165,7 @@ function drawToken(
 }
 
 export function GameBoard({
-  board, tokens, scenery, paths, editor, selectedId, destination, movementRange, pickingDestination = false, onSelect,
+  board, tokens, scenery, paths, ranges, editor, selectedId, destination, movementRange, pickingDestination = false, onSelect,
   onDestination,
 }: Props) {
   const t = useBoardText();
@@ -239,6 +246,45 @@ export function GameBoard({
       ctx.restore();
     }
 
+    if (selected && ranges?.length) {
+      const sourceX = selected.position.x * pixelsPerFoot;
+      const sourceY = selected.position.y * pixelsPerFoot;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, mapWidth, mapHeight);
+      ctx.clip();
+      ctx.lineWidth = 1.5 / scale;
+      ctx.font = `600 ${12 / scale}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ranges.forEach(({ radius, label }, index) => {
+        const pixels = radius * pixelsPerFoot;
+        const color = rangeColors[index % rangeColors.length];
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = color;
+        ctx.setLineDash([6 / scale, 5 / scale]);
+        ctx.beginPath();
+        ctx.arc(sourceX, sourceY, pixels, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // A circle too small on screen keeps no label: it would cover the token. Zooming in shows it.
+        if (pixels * scale < 34) return;
+        // The labels go round the circles so the ones of close paces do not pile up.
+        const angle = -Math.PI / 2 + index * 0.8;
+        const labelX = sourceX + Math.cos(angle) * pixels;
+        const labelY = sourceY + Math.sin(angle) * pixels;
+        const width = ctx.measureText(label).width + 10 / scale;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#161c17ee';
+        ctx.beginPath();
+        ctx.roundRect(labelX - width / 2, labelY - 9 / scale, width, 18 / scale, 4 / scale);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.fillText(label, labelX, labelY);
+      });
+      ctx.restore();
+    }
+
     if (selected && movementRange !== undefined) {
       const sourceX = selected.position.x * pixelsPerFoot;
       const sourceY = selected.position.y * pixelsPerFoot;
@@ -279,7 +325,7 @@ export function GameBoard({
       if (token !== selected) drawToken(ctx, token, token.imageUrl ? images.get(token.imageUrl) : undefined, false, board);
     }
     if (selected) drawToken(ctx, selected, selected.imageUrl ? images.get(selected.imageUrl) : undefined, true, board);
-  }, [view, tokens, scenery, paths, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
+  }, [view, tokens, scenery, paths, ranges, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
 
   function pointFromClient(client: Point, canvas: HTMLCanvasElement, current: BoardView, requireInside = false) {
     const rect = canvas.getBoundingClientRect();
