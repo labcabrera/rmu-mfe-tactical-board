@@ -161,8 +161,7 @@ const MovementPanel = ({
     void run(async () => onBoard(await removeBoardMovement(game.id, entry.action.id, auth)));
 
   const disabled = busy || picking;
-  const mayMove = phase !== null && canDeclareMovement(entries, phase, false);
-  const mayMoveFree = phase !== null && canDeclareMovement(entries, phase, true);
+  const mayMove = phase !== null && canDeclareMovement(entries, phase);
 
   return (
     <Paper component="section" variant="outlined" aria-labelledby="board-movement" sx={{ p: 2 }}>
@@ -311,12 +310,12 @@ const MovementPanel = ({
           <Button variant="outlined" disabled={disabled || !mayMove} onClick={() => declare(false)}>
             {t('board-move-declare')}
           </Button>
-          <Button variant="outlined" disabled={disabled || !mayMoveFree} onClick={() => declare(true)}>
+          <Button variant="outlined" disabled={disabled || !mayMove} onClick={() => declare(true)}>
             {t('board-move-declare-free')}
           </Button>
         </Stack>
       )}
-      {canDeclare && (!mayMove || !mayMoveFree) && (
+      {canDeclare && !mayMove && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           {t('board-move-one-at-a-time')}
         </Typography>

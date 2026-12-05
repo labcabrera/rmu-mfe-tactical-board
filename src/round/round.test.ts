@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { engagementRange, phaseDeclarations, sortActors, type RoundAction, type RoundActor } from './round';
+import {
+  actionMarkers,
+  engagementRange,
+  movementMarkers,
+  phaseDeclarations,
+  sortActors,
+  type RoundAction,
+  type RoundActor,
+} from './round';
 
 const actor = (actorId: string, initiative: number | null, patch: Partial<RoundActor> = {}): RoundActor => ({
   actorId,
@@ -106,5 +114,77 @@ describe('sortActors', () => {
       ['c', 15],
     ]);
     expect(sortActors(actors, 'initiative', initiatives).map(({ id }) => id)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('actionMarkers', () => {
+  const closed = (actorId: string, phaseStart: number, phaseEnd: number | null = phaseStart): RoundAction => ({
+    ...action(actorId, phaseStart, phaseEnd),
+    actionType: 'melee_attack',
+    status: 'completed',
+  });
+  const spent = (...phases: number[]) => phases.map((phase) => ({ phase, ap: 1, kind: 'spent' }));
+
+  it('is available without an action in the phase and with action points in it', () => {
+    expect(actionMarkers([actor('a', 10)], [], 1).get('a')).toBe('available');
+  });
+
+  it('is acting with an open action that takes the phase, also one from an earlier phase', () => {
+    const open = { ...action('a', 1, 3), actionType: 'melee_attack' };
+    expect(actionMarkers([actor('a', 10)], [open], 2).get('a')).toBe('acting');
+    expect(actionMarkers([actor('a', 10)], [{ ...open, status: 'held' }], 2).get('a')).toBe('acting');
+  });
+
+  it('is done with its actions closed and points left in the round, and has no mark with none left', () => {
+    const done = actor('a', 10, { apCapacity: [1, 1, 1, 1], apLedger: spent(1) });
+    expect(actionMarkers([done], [closed('a', 1)], 1).get('a')).toBe('done');
+    const last = actor('a', 10, { apCapacity: [1, 1, 1, 1], apLedger: spent(1, 2, 3, 4) });
+    expect(actionMarkers([last], [closed('a', 1, 4)], 4).has('a')).toBe(false);
+  });
+
+  it('is available again after an action that took no points of the phase', () => {
+    const quick = actor('a', 10, { apCapacity: [1, 1, 1, 1], apLedger: [] });
+    expect(actionMarkers([quick], [closed('a', 1)], 1).get('a')).toBe('available');
+  });
+
+  it('counts the actions of the phase when the actor round has no ledger', () => {
+    expect(actionMarkers([actor('a', 10)], [closed('a', 1)], 1).get('a')).toBe('done');
+  });
+
+  it('ignores a free movement', () => {
+    const free = { ...action('a', 1), freeAction: true };
+    expect(actionMarkers([actor('a', 10)], [free], 1).get('a')).toBe('available');
+  });
+
+  it('gives no mark to whoever cannot act', () => {
+    const down = actor('a', 10, { effects: [{ status: 'unconscious' }] });
+    const surprised = actor('b', 10, { apCapacity: [0, 0, 1, 1] });
+    const marks = actionMarkers([down, surprised], [], 1);
+    expect(marks.size).toBe(0);
+    expect(actionMarkers([surprised], [], 3).get('b')).toBe('available');
+  });
+});
+
+describe('movementMarkers', () => {
+  it('is used once a movement is declared in the phase, normal or free, and available in the next one', () => {
+    const actors = [actor('a', 10), actor('b', 8), actor('c', 6)];
+    const actions = [
+      { ...action('a', 1), status: 'completed' },
+      { ...action('b', 1), status: 'completed', freeAction: true },
+    ];
+    expect(Object.fromEntries(movementMarkers(actors, actions, 1))).toEqual({ a: 'used', b: 'used', c: 'available' });
+    expect(Object.fromEntries(movementMarkers(actors, actions, 2))).toEqual({
+      a: 'available',
+      b: 'available',
+      c: 'available',
+    });
+  });
+
+  it('is used while a movement of an earlier phase is still open', () => {
+    expect(movementMarkers([actor('a', 10)], [action('a', 1, 2)], 2).get('a')).toBe('used');
+  });
+
+  it('gives no mark to whoever cannot act', () => {
+    expect(movementMarkers([actor('a', 10, { effects: [{ status: 'dead' }] })], [], 1).size).toBe(0);
   });
 });
