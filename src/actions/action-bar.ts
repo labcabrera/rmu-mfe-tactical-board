@@ -33,12 +33,12 @@ export type BarReason =
   | 'surprised'
   | 'no-ap'
   | 'fear'
-  | 'already-moving'
+  | 'has-moved'
   | 'no-melee'
   | 'no-ranged'
   | 'dodge-phase'
-  | 'npc-no-spells'
-  | 'no-spellbook';
+  | 'npc-spells'
+  | 'no-spells';
 
 export type BarButton = {
   key: BarKey;
@@ -132,7 +132,7 @@ function ownReason(key: BarKey, { actor, phase, placed, mayMove, npc, caster }: 
   switch (key) {
     case 'movement':
     case 'free-movement':
-      return !placed ? 'not-placed' : mayMove ? undefined : 'already-moving';
+      return !placed ? 'not-placed' : mayMove ? undefined : 'has-moved';
     case 'melee_attack':
       return actor && !actor.melee ? 'no-melee' : undefined;
     case 'ranged_attack':
@@ -141,7 +141,7 @@ function ownReason(key: BarKey, { actor, phase, placed, mayMove, npc, caster }: 
       // A full dodge takes the four action points of the round: it only starts in the first phase.
       return (phase ?? 1) > 1 ? 'dodge-phase' : undefined;
     case 'cast_spell':
-      return npc ? 'npc-no-spells' : caster === false ? 'no-spellbook' : undefined;
+      return npc ? 'npc-spells' : caster === false ? 'no-spells' : undefined;
     default:
       return undefined;
   }

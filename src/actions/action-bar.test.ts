@@ -53,15 +53,15 @@ describe('actionBar', () => {
   });
 
   it('gives the reason of each button', () => {
-    expect(bar({ mayMove: false })('movement').unavailable).toBe('already-moving');
-    expect(bar({ mayMove: false })('free-movement').unavailable).toBe('already-moving');
+    expect(bar({ mayMove: false })('movement').unavailable).toBe('has-moved');
+    expect(bar({ mayMove: false })('free-movement').unavailable).toBe('has-moved');
     expect(bar({ placed: false })('movement').unavailable).toBe('not-placed');
     expect(bar({ placed: false })('face').unavailable).toBe('not-placed');
     expect(bar({ actor: actor({ melee: false }) })('melee_attack').unavailable).toBe('no-melee');
     expect(bar({ actor: actor({ ranged: false }) })('ranged_attack').unavailable).toBe('no-ranged');
     expect(bar({ phase: 2 })('dodge').unavailable).toBe('dodge-phase');
-    expect(bar({ npc: true })('cast_spell').unavailable).toBe('npc-no-spells');
-    expect(bar({ caster: false })('cast_spell').unavailable).toBe('no-spellbook');
+    expect(bar({ npc: true })('cast_spell').unavailable).toBe('npc-spells');
+    expect(bar({ caster: false })('cast_spell').unavailable).toBe('no-spells');
     expect(bar({ caster: undefined })('cast_spell').unavailable).toBeUndefined();
   });
 
