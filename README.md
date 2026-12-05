@@ -1,29 +1,40 @@
-# RMU UX Prototype
+# RMU Tactical Board
 
-A standalone tactical board for exploring how to declare and execute actions in a Rolemaster-based miniatures game.
+The visual board of a tactical game of [RMU Engine](https://github.com/labcabrera/rmu-platform): a canvas with the tokens of the actors and the scenery, for tables that do not play with miniatures. It is a Module Federation remote (`tacticalBoard`, `./TacticalBoardApp`) that the shell mounts under `/tactical-board/games/:gameId`. The combat dashboard of `rmu-mfe-tactical` links to it.
+
+The layout (board size, token positions and scenery) is stored by [`rmu-api-tactical-board`](https://github.com/labcabrera/rmu-api-tactical-board). The first time the game master opens the board of a game, every actor is deployed by sides and saved. The game master edits and saves the layout; the other participants see it read-only.
+
+The repository also holds a **standalone prototype** with simulated data (`prototype/`), used to explore how players declare and resolve actions from the board. Only the development server serves it.
 
 ## Run locally
 
-Use Node.js 24 and pnpm 10.32.1.
+Use Node.js 24 and pnpm 10 (`corepack enable`). The shared lib is a sibling checkout (`../rmu-react-shared-lib`).
 
 ```sh
 nvm use
-pnpm install
-pnpm start
+make link-shared-lib     # builds the shared lib and installs the dependencies
+cp .env.example .env
+make start               # dev server on http://localhost:8086
 ```
 
-Open [the local prototype](http://127.0.0.1:3012). Use `pnpm typecheck` to check types and `pnpm build` to produce the static application in `dist/`.
+- **Inside the shell**: with the `rmu-platform` stack running, `make mfe-dev s=tactical-board` in `rmu-platform` routes `/mfe/tactical-board/` to this dev server. Open a tactical game at http://localhost and use **Create board** or **Open board** in its combat dashboard.
+- **Prototype**: open http://localhost:8086. Its canvas and editor texts come from the locales of `rmu-mfe-assets` (`RMU_MFE_ASSETS_URI`); without them it shows the keys.
 
-Drag anywhere on the board to pan the map. Use **+** and **−** in the bottom-right to zoom. Use **Hide sidebar** to give the board all the available space and **Show sidebar** to reopen the round and actions panel.
+`pnpm exec eslint src`, `pnpm typecheck`, `pnpm test` and `pnpm run build` are what CI runs. `make docker-build` builds the nginx image `labcabrera/rmu-mfe-tactical-board:local`.
 
-Click a token or select a character in the initiative list. Choose **Plan movement**, then select a pace and a destination. The board shows the pace's range and where the character will stop. If the destination is beyond reach, the character moves as far as the pace allows in that direction. Resolve or cancel pending moves before closing the current phase. The demo ends after phase 4.
+## Layout
 
-Choose **Edit board** to arrange the scene. Browse **Buildings**, **Nature**, and **Props**, then drag a model onto the board or choose one and tap a position. Drag scenery or tokens to move them, and use **Size** and **Rotation** to adjust the selected prop. To remove selected scenery or a token, click **Delete from board** or press **Delete**. Choose **Done editing** to resume the round with your edits. Edits last until the page is reloaded.
+| Path | Contents |
+|---|---|
+| `src/App.tsx` | Root of the remote: routes inside the shell. |
+| `src/pages/` | Board page (load, creation) and session (view, edit, save). |
+| `src/board/` | Canvas, camera, scenery catalog, editor panel and the deployment by sides. Shared with the prototype. |
+| `src/api/` | Client of `rmu-api-tactical-board`. |
+| `prototype/` | Standalone demo: mock game client, simulated round and movement. |
+| `openspec/` | Specifications of the board and the prototype. |
 
-The standalone app injects the mock game client from `src/app/`. The importable tactical screen and its data contract live in `src/features/tactical/`. Demo portraits are sourced from the RMU assets repository. See `openspec/` for the specification and design.
+Visible texts go through `t()` with the `tactical-board` namespace: `rmu-mfe-assets/locales/tactical-board_{en,es}.json`.
 
 ## Commits and releases
 
-Use Conventional Commits on `develop`. Run `pnpm commitlint --last` to validate the latest commit.
-
-Semantic Release runs on `master` and uses `origin` as the release repository. From a checkout that can push to that remote, run `pnpm release --dry-run` to preview the next version. Releases create a version tag and update `package.json` and `CHANGELOG.md`. The prototype stays private on npm.
+Use Conventional Commits on `develop` (commitlint through husky). `make create-release` releases `develop` to `master` with semantic-release.

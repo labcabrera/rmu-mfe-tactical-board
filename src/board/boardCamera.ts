@@ -1,11 +1,11 @@
-import { board, type Point } from './game';
+import type { BoardDimensions, Point } from './geometry';
 
 export type Viewport = { width: number; height: number };
 export type Camera = { center: Point; scale: number };
 
 const zoomStep = 1.25;
 
-export function zoomLimits({ width, height }: Viewport) {
+export function zoomLimits({ width, height }: Viewport, board: BoardDimensions) {
   const min = Math.min(width / board.width, height / board.height);
   return { min, max: Math.max(min * zoomStep, 42) };
 }
@@ -18,8 +18,8 @@ function boundAxis(center: number, visibleHalf: number, mapSize: number) {
   return visibleHalf >= mapSize / 2 ? mapSize / 2 : clamp(center, visibleHalf, mapSize - visibleHalf);
 }
 
-export function boundCamera(camera: Camera, viewport: Viewport): Camera {
-  const { min, max } = zoomLimits(viewport);
+export function boundCamera(camera: Camera, viewport: Viewport, board: BoardDimensions): Camera {
+  const { min, max } = zoomLimits(viewport, board);
   const scale = clamp(camera.scale, min, max);
   return {
     scale,
@@ -30,31 +30,43 @@ export function boundCamera(camera: Camera, viewport: Viewport): Camera {
   };
 }
 
-export function initialCamera(positions: Point[], viewport: Viewport): Camera {
+export function initialCamera(positions: Point[], viewport: Viewport, board: BoardDimensions): Camera {
   const xs = positions.map(({ x }) => x);
   const ys = positions.map(({ y }) => y);
   const left = xs.length ? Math.min(...xs) : board.width / 2;
   const right = xs.length ? Math.max(...xs) : left;
   const top = ys.length ? Math.min(...ys) : board.height / 2;
   const bottom = ys.length ? Math.max(...ys) : top;
-  return boundCamera({
-    center: { x: (left + right) / 2, y: (top + bottom) / 2 },
-    scale: Math.min(25, viewport.width / Math.max(34, right - left + 10), viewport.height / Math.max(24, bottom - top + 10)),
-  }, viewport);
-}
-
-export function zoomCamera(camera: Camera, viewport: Viewport, direction: 1 | -1) {
-  return boundCamera({ ...camera, scale: camera.scale * zoomStep ** direction }, viewport);
-}
-
-export function panCamera(camera: Camera, viewport: Viewport, delta: Point) {
-  return boundCamera({
-    ...camera,
-    center: {
-      x: camera.center.x - delta.x / camera.scale,
-      y: camera.center.y - delta.y / camera.scale,
+  return boundCamera(
+    {
+      center: { x: (left + right) / 2, y: (top + bottom) / 2 },
+      scale: Math.min(
+        25,
+        viewport.width / Math.max(34, right - left + 10),
+        viewport.height / Math.max(24, bottom - top + 10)
+      ),
     },
-  }, viewport);
+    viewport,
+    board
+  );
+}
+
+export function zoomCamera(camera: Camera, viewport: Viewport, board: BoardDimensions, direction: 1 | -1) {
+  return boundCamera({ ...camera, scale: camera.scale * zoomStep ** direction }, viewport, board);
+}
+
+export function panCamera(camera: Camera, viewport: Viewport, board: BoardDimensions, delta: Point) {
+  return boundCamera(
+    {
+      ...camera,
+      center: {
+        x: camera.center.x - delta.x / camera.scale,
+        y: camera.center.y - delta.y / camera.scale,
+      },
+    },
+    viewport,
+    board
+  );
 }
 
 export function boardPointAt(point: Point, camera: Camera, viewport: Viewport): Point {

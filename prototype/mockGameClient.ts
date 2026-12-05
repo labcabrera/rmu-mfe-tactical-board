@@ -1,8 +1,8 @@
-import bren from '../assets/bren.webp';
-import kael from '../assets/kael.webp';
-import mira from '../assets/mira.webp';
-import rowan from '../assets/rowan.webp';
-import vesh from '../assets/vesh.webp';
+import bren from './assets/bren.webp';
+import kael from './assets/kael.webp';
+import mira from './assets/mira.webp';
+import rowan from './assets/rowan.webp';
+import vesh from './assets/vesh.webp';
 import {
   gatehouseOrigin,
   isOnBoard,
@@ -12,7 +12,7 @@ import {
   type Pace,
   type Point,
   type Round,
-} from '../features/tactical/game';
+} from './game';
 
 export const demoGameId = 'gatehouse';
 
