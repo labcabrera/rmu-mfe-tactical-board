@@ -1,11 +1,14 @@
 import { Box, Button, ButtonGroup } from '@mui/material';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   boardPointAt, boundCamera, initialCamera, panCamera, zoomCamera, zoomLimits,
   type Camera, type Viewport,
 } from './boardCamera';
-import { board, distanceBetween, isOnBoard, type Character, type Participant, type Point } from './game';
+import { board, distanceBetween, isOnBoard, reachableDestination, type Character, type Participant, type Point } from './game';
 import { drawTerrain, mapHeight, mapWidth, pixelsPerMeter } from './boardDrawing';
+import {
+  drawScenery, hitsScenery, isSceneryKind, sceneryDragType, type BoardSelection, type Scenery, type SceneryKind,
+} from './boardScenery';
 
 type Token = Participant & { character: Character };
 const tokenRadius = 24;
@@ -13,16 +16,39 @@ const accent = '#f2c981';
 const dragThreshold = 6;
 
 type BoardView = { viewport: Viewport; camera: Camera; pixelRatio: number };
-type PointerGesture = { id: number; last: Point; dragging: boolean };
+type PointerGesture = {
+  id: number;
+  last: Point;
+  dragging: boolean;
+  target?: { selection: BoardSelection; offset: Point };
+};
+
+interface EditorInteractions {
+  selection: BoardSelection | null;
+  placing: SceneryKind | null;
+  onSelect(selection: BoardSelection | null): void;
+  onMove(selection: BoardSelection, position: Point): void;
+  onPlace(kind: SceneryKind, position: Point): void;
+}
 
 interface Props {
   tokens: Token[];
   characters: Character[];
+  scenery: Scenery[];
+  editor?: EditorInteractions;
   selectedId: string | null;
   destination?: Point;
+  movementRange?: number;
   pickingDestination: boolean;
   onSelect(id: string): void;
   onDestination(point: Point): void;
+}
+
+function clampToBoard(point: Point): Point {
+  return {
+    x: Math.max(0, Math.min(board.width, point.x)),
+    y: Math.max(0, Math.min(board.height, point.y)),
+  };
 }
 
 function drawToken(ctx: CanvasRenderingContext2D, token: Token, image: HTMLImageElement | undefined, selected: boolean) {
@@ -72,7 +98,9 @@ function drawToken(ctx: CanvasRenderingContext2D, token: Token, image: HTMLImage
   ctx.restore();
 }
 
-export function GameBoard({ tokens, characters, selectedId, destination, pickingDestination, onSelect, onDestination }: Props) {
+export function GameBoard({
+  tokens, characters, scenery, editor, selectedId, destination, movementRange, pickingDestination, onSelect, onDestination,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(() => new Map());
   const [view, setView] = useState<BoardView | null>(null);
@@ -80,6 +108,7 @@ export function GameBoard({ tokens, characters, selectedId, destination, picking
   const gesture = useRef<PointerGesture | null>(null);
   const [startingPositions] = useState(() => tokens.map(({ position }) => position));
   const selected = tokens.find(({ characterId }) => characterId === selectedId);
+  const selectedSceneryId = editor?.selection?.type === 'scenery' ? editor.selection.id : undefined;
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -128,25 +157,46 @@ export function GameBoard({ tokens, characters, selectedId, destination, picking
     );
     drawTerrain(ctx, topLeft, bottomRight);
 
-    if (selected && destination) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, mapWidth, mapHeight);
+    ctx.clip();
+    for (const item of scenery) drawScenery(ctx, item, item.id === selectedSceneryId, scale);
+    ctx.restore();
+
+    if (selected && movementRange !== undefined) {
       const sourceX = selected.position.x * pixelsPerMeter;
       const sourceY = selected.position.y * pixelsPerMeter;
-      const destX = destination.x * pixelsPerMeter;
-      const destY = destination.y * pixelsPerMeter;
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, mapWidth, mapHeight);
+      ctx.clip();
+
       ctx.strokeStyle = accent;
-      ctx.fillStyle = '#e9bd7330';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 6]);
+      ctx.fillStyle = '#e9bd7322';
+      ctx.lineWidth = 2 / scale;
       ctx.beginPath();
-      ctx.moveTo(sourceX, sourceY);
-      ctx.lineTo(destX, destY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(destX, destY, 12, 0, Math.PI * 2);
+      ctx.arc(sourceX, sourceY, movementRange * pixelsPerMeter, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      if (destination) {
+        const endpoint = reachableDestination(selected.position, destination, movementRange);
+        const endX = endpoint.x * pixelsPerMeter;
+        const endY = endpoint.y * pixelsPerMeter;
+        ctx.setLineDash([8 / scale, 6 / scale]);
+        ctx.beginPath();
+        ctx.moveTo(sourceX, sourceY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#e9bd7340';
+        ctx.beginPath();
+        ctx.arc(endX, endY, 7 / scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
       ctx.restore();
     }
 
@@ -154,22 +204,64 @@ export function GameBoard({ tokens, characters, selectedId, destination, picking
       if (token !== selected) drawToken(ctx, token, images.get(token.character.imageUrl), false);
     }
     if (selected) drawToken(ctx, selected, images.get(selected.character.imageUrl), true);
-  }, [view, tokens, selected, destination, images]);
+  }, [view, tokens, scenery, selected, selectedSceneryId, destination, movementRange, images]);
+
+  function pointFromClient(client: Point, canvas: HTMLCanvasElement, current: BoardView, requireInside = false) {
+    const rect = canvas.getBoundingClientRect();
+    const screen = { x: client.x - rect.left, y: client.y - rect.top };
+    if (requireInside && (screen.x < 0 || screen.y < 0 || screen.x > rect.width || screen.y > rect.height)) return;
+    return boardPointAt(screen, current.camera, current.viewport);
+  }
+
+  function tokenAt(point: Point) {
+    const hits = (token: Token) => distanceBetween(token.position, point) <= (tokenRadius + 5) / pixelsPerMeter;
+    return selected && hits(selected) ? selected : tokens.slice().reverse().find(hits);
+  }
+
+  function entityAt(point: Point) {
+    const token = tokenAt(point);
+    if (token) return { selection: { type: 'character', id: token.characterId } as const, position: token.position };
+    const item = scenery.slice().reverse().find((entry) => hitsScenery(entry, point));
+    if (item) return { selection: { type: 'scenery', id: item.id } as const, position: item.position };
+  }
 
   function startPointer(event: PointerEvent<HTMLCanvasElement>) {
     if (!view || event.button !== 0 || gesture.current) return;
+    const last = { x: event.clientX, y: event.clientY };
+    const point = pointFromClient(last, event.currentTarget, view, true);
+    const hit = editor && !editor.placing && point && isOnBoard(point) ? entityAt(point) : undefined;
+    const target = hit && point ? {
+      selection: hit.selection,
+      offset: { x: hit.position.x - point.x, y: hit.position.y - point.y },
+    } : undefined;
     event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { id: event.pointerId, last: { x: event.clientX, y: event.clientY }, dragging: false };
+    gesture.current = { id: event.pointerId, last, dragging: false, target };
   }
 
   function trackPointer(event: PointerEvent<HTMLCanvasElement>) {
     const current = gesture.current;
     if (!current || current.id !== event.pointerId) return;
-    const delta = { x: event.clientX - current.last.x, y: event.clientY - current.last.y };
+    const client = { x: event.clientX, y: event.clientY };
+    const delta = { x: client.x - current.last.x, y: client.y - current.last.y };
+    if (delta.x === 0 && delta.y === 0) return;
     if (!current.dragging && Math.hypot(delta.x, delta.y) < dragThreshold) return;
-    if (!current.dragging) setDragging(true);
+    if (!current.dragging) {
+      setDragging(true);
+      if (current.target) editor?.onSelect(current.target.selection);
+    }
     current.dragging = true;
-    current.last = { x: event.clientX, y: event.clientY };
+    current.last = client;
+
+    if (current.target) {
+      if (!editor || !view) return;
+      const point = pointFromClient(client, event.currentTarget, view);
+      if (point) editor.onMove(current.target.selection, clampToBoard({
+        x: point.x + current.target.offset.x,
+        y: point.y + current.target.offset.y,
+      }));
+      return;
+    }
+
     setView((previous) => previous && {
       ...previous,
       camera: panCamera(previous.camera, previous.viewport, delta),
@@ -189,35 +281,68 @@ export function GameBoard({ tokens, characters, selectedId, destination, picking
     clearPointer(event);
     if (!view || current.dragging) return;
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    const screen = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    if (screen.x < 0 || screen.y < 0 || screen.x > rect.width || screen.y > rect.height) return;
-    const point = boardPointAt(screen, view.camera, view.viewport);
-    if (!isOnBoard(point)) return;
+    const point = pointFromClient({ x: event.clientX, y: event.clientY }, event.currentTarget, view, true);
+    if (!point || !isOnBoard(point)) return;
+    if (editor) {
+      if (editor.placing) editor.onPlace(editor.placing, point);
+      else editor.onSelect(entityAt(point)?.selection ?? null);
+      return;
+    }
     if (pickingDestination) {
       onDestination({ x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 });
       return;
     }
-    const hit = [...tokens.filter((token) => token !== selected), ...(selected ? [selected] : [])]
-      .reverse()
-      .find(({ position }) => distanceBetween(position, point) <= (tokenRadius + 5) / pixelsPerMeter);
+    const hit = tokenAt(point);
     if (hit) onSelect(hit.characterId);
   }
 
+  function allowSceneryDrop(event: DragEvent<HTMLCanvasElement>) {
+    if (!editor || !event.dataTransfer.types.includes(sceneryDragType)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function dropScenery(event: DragEvent<HTMLCanvasElement>) {
+    if (!editor || !view || !event.dataTransfer.types.includes(sceneryDragType)) return;
+    event.preventDefault();
+    const kind = event.dataTransfer.getData(sceneryDragType);
+    const point = pointFromClient({ x: event.clientX, y: event.clientY }, event.currentTarget, view, true);
+    if (isSceneryKind(kind) && point && isOnBoard(point)) editor.onPlace(kind, point);
+  }
+
   function handleKey(event: KeyboardEvent<HTMLCanvasElement>) {
-    if (!pickingDestination || !selected) return;
+    if (editor && event.key === 'Escape') {
+      editor.onSelect(null);
+      return;
+    }
+    if (editor?.placing && view && event.key === 'Enter') {
+      event.preventDefault();
+      editor.onPlace(editor.placing, view.camera.center);
+      return;
+    }
     const offsets: Record<string, Point> = {
       ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
       ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
     };
     const offset = offsets[event.key];
     if (!offset) return;
+    if (editor) {
+      if (!editor.selection) return;
+      const position = editor.selection.type === 'character'
+        ? selected?.position
+        : scenery.find(({ id }) => id === editor.selection?.id)?.position;
+      if (!position) return;
+      event.preventDefault();
+      editor.onMove(editor.selection, clampToBoard({
+        x: position.x + offset.x,
+        y: position.y + offset.y,
+      }));
+      return;
+    }
+    if (!pickingDestination || !selected) return;
     event.preventDefault();
     const point = destination ?? selected.position;
-    onDestination({
-      x: Math.max(0, Math.min(board.width, point.x + offset.x)),
-      y: Math.max(0, Math.min(board.height, point.y + offset.y)),
-    });
+    onDestination(clampToBoard({ x: point.x + offset.x, y: point.y + offset.y }));
   }
 
   function changeZoom(direction: 1 | -1) {
@@ -237,16 +362,20 @@ export function GameBoard({ tokens, characters, selectedId, destination, picking
         width={view ? Math.round(view.viewport.width * view.pixelRatio) : 0}
         height={view ? Math.round(view.viewport.height * view.pixelRatio) : 0}
         tabIndex={0}
-        aria-label="Game board. Drag to pan. During destination selection, use arrow keys to move the destination by one meter."
+        aria-label={editor
+          ? 'Board editor. Drag scenery or tokens to move them. Use arrow keys to move the selection, or Enter to place the chosen scenery at the center of the view.'
+          : 'Game board. Drag to pan. During destination selection, use arrow keys to move the destination by one meter.'}
         onPointerDown={startPointer}
         onPointerMove={trackPointer}
         onPointerUp={endPointer}
         onPointerCancel={clearPointer}
         onLostPointerCapture={clearPointer}
+        onDragOver={allowSceneryDrop}
+        onDrop={dropScenery}
         onKeyDown={handleKey}
         sx={{
           position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none',
-          cursor: dragging ? 'grabbing' : pickingDestination ? 'crosshair' : 'grab',
+          cursor: dragging ? 'grabbing' : pickingDestination || editor?.placing ? 'crosshair' : 'grab',
           '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: '-2px' },
         }}
       />
@@ -254,7 +383,7 @@ export function GameBoard({ tokens, characters, selectedId, destination, picking
         orientation="vertical"
         variant="outlined"
         aria-label="Map zoom"
-        sx={{ position: 'absolute', left: 12, bottom: 12, bgcolor: 'background.paper', boxShadow: 3 }}
+        sx={{ position: 'absolute', right: 12, bottom: 12, bgcolor: 'background.paper', boxShadow: 3 }}
       >
         <Button aria-label="Zoom in" disabled={!view || !limits || view.camera.scale >= limits.max}
           onClick={() => changeZoom(1)} sx={{ minWidth: 44, minHeight: 44, fontSize: '1.25rem', lineHeight: 1 }}>+</Button>

@@ -4,9 +4,9 @@ import mira from '../assets/mira.webp';
 import rowan from '../assets/rowan.webp';
 import vesh from '../assets/vesh.webp';
 import {
-  distanceBetween,
   gatehouseOrigin,
   isOnBoard,
+  reachableDestination,
   type Character,
   type GameClient,
   type Pace,
@@ -69,14 +69,6 @@ export const mockGameClient: GameClient = {
     if (!pace) return { ok: false, reason: 'That pace is unavailable for this character.' };
     if (!isOnBoard(move.destination)) return { ok: false, reason: 'Choose a destination on the board.' };
 
-    const distance = distanceBetween(origin, move.destination);
-    if (distance > pace.metersPerPhase) {
-      return {
-        ok: false,
-        reason: `${pace.label} allows ${pace.metersPerPhase} m per phase. This destination is ${distance.toFixed(1)} m away.`,
-      };
-    }
-
-    return { ok: true, position: move.destination };
+    return { ok: true, position: reachableDestination(origin, move.destination, pace.metersPerPhase) };
   },
 };

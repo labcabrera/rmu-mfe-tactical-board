@@ -1,0 +1,118 @@
+import { Box, Button, ButtonBase, Paper, Slider, Stack, Typography } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { drawSceneryShape, sceneryCatalog, sceneryDragType, type Scenery, type SceneryKind } from './boardScenery';
+import { sceneryCategories, type SceneryCategory } from './sceneryModels';
+
+const kinds = Object.keys(sceneryCatalog) as SceneryKind[];
+
+function SceneryThumbnail({ kind }: { kind: SceneryKind }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d');
+    if (!ctx) return;
+    const { width, height } = sceneryCatalog[kind];
+    const scale = Math.min(74 / width, 48 / height);
+    ctx.clearRect(0, 0, 96, 64);
+    ctx.save();
+    ctx.translate(48, 32);
+    ctx.scale(scale, scale);
+    drawSceneryShape(ctx, kind);
+    ctx.restore();
+  }, [kind]);
+
+  return <Box component="canvas" ref={ref} width={96} height={64} aria-hidden sx={{ width: 48, height: 32 }} />;
+}
+
+interface Props {
+  placing: SceneryKind | null;
+  selectedScenery?: Scenery;
+  selectedCharacter?: string;
+  onChoose(kind: SceneryKind | null): void;
+  onTransform(change: Partial<Pick<Scenery, 'scale' | 'rotation'>>): void;
+  onDelete(): void;
+}
+
+export function BoardEditor({ placing, selectedScenery, selectedCharacter, onChoose, onTransform, onDelete }: Props) {
+  const [category, setCategory] = useState<SceneryCategory>('Buildings');
+  const models = kinds.filter((kind) => sceneryCatalog[kind].category === category);
+  const selectionName = selectedScenery ? sceneryCatalog[selectedScenery.kind].label : selectedCharacter;
+
+  function chooseCategory(next: SceneryCategory) {
+    setCategory(next);
+    if (placing && sceneryCatalog[placing].category !== next) onChoose(null);
+  }
+
+  return (
+    <>
+      <Paper component="section" variant="outlined" aria-labelledby="palette-heading" sx={{ p: 2 }}>
+        <Typography id="palette-heading" component="h2" sx={{ fontWeight: 750 }}>Scenery palette</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
+          Drag an item onto the board, or choose one and tap the map.
+        </Typography>
+        <Box role="group" aria-label="Scenery categories" sx={{
+          display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 0.5, mb: 1.25,
+        }}>
+          {sceneryCategories.map((entry) => (
+            <Button key={entry} size="small" variant={category === entry ? 'contained' : 'outlined'}
+              aria-pressed={category === entry} aria-controls="scenery-models" onClick={() => chooseCategory(entry)}
+              sx={{ minWidth: 0, minHeight: 36, px: 0.5 }}>
+              {entry}
+            </Button>
+          ))}
+        </Box>
+        <Box id="scenery-models" role="group" aria-label={`${category} models`}
+          sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 0.75 }}>
+          {models.map((kind) => (
+            <ButtonBase key={kind} draggable aria-pressed={placing === kind}
+              onClick={() => onChoose(placing === kind ? null : kind)}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(sceneryDragType, kind);
+                event.dataTransfer.effectAllowed = 'copy';
+              }}
+              sx={{
+                display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.5, minHeight: 76,
+                px: 0.5, py: 0.75, textAlign: 'center',
+                border: 1, borderColor: placing === kind ? 'primary.main' : 'divider', borderRadius: 1,
+                cursor: 'grab', '&:active': { cursor: 'grabbing' },
+                '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' },
+              }}>
+              <SceneryThumbnail kind={kind} />
+              <Typography variant="body2" sx={{ lineHeight: 1.2 }}>{sceneryCatalog[kind].label}</Typography>
+            </ButtonBase>
+          ))}
+        </Box>
+        {placing && <Button onClick={() => onChoose(null)} sx={{ mt: 1 }}>Cancel placement</Button>}
+      </Paper>
+
+      <Paper component="section" variant="outlined" aria-labelledby="editor-selection" sx={{ p: 2, order: selectionName ? -1 : 0 }}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+          <Typography id="editor-selection" component="h2" sx={{ fontWeight: 750 }}>
+            {selectionName ?? 'Selection'}
+          </Typography>
+          {selectionName && (
+            <Button size="small" color="error" variant="outlined" aria-keyshortcuts="Delete" onClick={onDelete}>
+              Delete from board
+            </Button>
+          )}
+        </Stack>
+        {selectedScenery ? (
+          <Stack spacing={0.75} sx={{ mt: 1 }}>
+            <Typography id="scenery-scale-label" variant="body2">Size · {Math.round(selectedScenery.scale * 100)}%</Typography>
+            <Slider min={25} max={400} step={1} value={Math.round(selectedScenery.scale * 100)}
+              aria-labelledby="scenery-scale-label" getAriaValueText={(value) => `${value}%`}
+              onChange={(_, value) => { if (typeof value === 'number') onTransform({ scale: value / 100 }); }} />
+            <Typography id="scenery-rotation-label" variant="body2">Rotation · {selectedScenery.rotation}°</Typography>
+            <Slider min={-180} max={180} step={1} value={selectedScenery.rotation}
+              aria-labelledby="scenery-rotation-label" getAriaValueText={(value) => `${value} degrees`}
+              onChange={(_, value) => { if (typeof value === 'number') onTransform({ rotation: value }); }} />
+          </Stack>
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            {selectedCharacter ? 'Drag the token to reposition it.' : 'Select a prop to adjust its size or rotation.'}
+          </Typography>
+        )}
+      </Paper>
+    </>
+  );
+}

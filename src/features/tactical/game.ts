@@ -22,6 +22,17 @@ export function distanceBetween(origin: Point, destination: Point) {
   return Math.hypot(destination.x - origin.x, destination.y - origin.y);
 }
 
+export function reachableDestination(origin: Point, destination: Point, range: number): Point {
+  const distance = distanceBetween(origin, destination);
+  if (distance <= range) return destination;
+
+  const portion = range / distance;
+  return {
+    x: origin.x + (destination.x - origin.x) * portion,
+    y: origin.y + (destination.y - origin.y) * portion,
+  };
+}
+
 export function isOnBoard({ x, y }: Point) {
   return x >= 0 && x <= board.width && y >= 0 && y <= board.height;
 }
