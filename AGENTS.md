@@ -10,6 +10,8 @@ This repository holds the visual board of a tactical game of RMU Engine, a Rolem
 - It follows the template of the other RMU micro-frontends (`rmu-mfe-tactical` is the reference): pnpm 10, `make link-shared-lib` before starting or building, runtime configuration through `public/env-config.template.js`, and the shared `eslint.config.mjs` (keep it identical to the other MFEs).
 - `pnpm exec eslint src` must report 0 errors. Visible text of the remote goes through `t()` (`useBoardText`), with keys in `rmu-mfe-assets/locales/tactical-board_{en,es}.json`. The prototype's own panel is outside `src/` and keeps literal English text.
 - `src/board/` is shared by the remote and the prototype: keep it free of demo data and of API calls.
+- The board is measured in feet, the unit of the rules.
+- Do not copy screens of `rmu-mfe-tactical`: load what it exposes through Module Federation (`tactical/MovementAction`, declared in `src/types/remotes.d.ts`) and ask for a new exposed module when one is missing.
 - Keep rule resolution in the APIs. Consult the API contracts before assuming which actions exist or how they resolve. In the prototype, use simulated data when needed to test an interaction and document assumptions that affect the flow.
 - Record interface and technology decisions in the OpenSpec proposal that needs them.
 - Use English for project documentation, specifications, code identifiers and comments.

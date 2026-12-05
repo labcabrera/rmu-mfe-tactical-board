@@ -7,7 +7,7 @@ const zoomStep = 1.25;
 
 export function zoomLimits({ width, height }: Viewport, board: BoardDimensions) {
   const min = Math.min(width / board.width, height / board.height);
-  return { min, max: Math.max(min * zoomStep, 42) };
+  return { min, max: Math.max(min * zoomStep, 13) };
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -40,10 +40,11 @@ export function initialCamera(positions: Point[], viewport: Viewport, board: Boa
   return boundCamera(
     {
       center: { x: (left + right) / 2, y: (top + bottom) / 2 },
+      // Pixels per foot: at most the scale of the drawings, and at least 110' by 80' in view.
       scale: Math.min(
-        25,
-        viewport.width / Math.max(34, right - left + 10),
-        viewport.height / Math.max(24, bottom - top + 10)
+        7.62,
+        viewport.width / Math.max(110, right - left + 30),
+        viewport.height / Math.max(80, bottom - top + 30)
       ),
     },
     viewport,

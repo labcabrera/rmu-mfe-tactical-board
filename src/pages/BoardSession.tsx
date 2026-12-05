@@ -1,11 +1,27 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from 'react-oidc-context';
-import { Box, Button, ButtonBase, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
+import {
+  Box,
+  Button,
+  ButtonBase,
+  Checkbox,
+  Chip,
+  ListItemText,
+  Menu,
+  MenuItem,
+  Paper,
+  Stack,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from '@mui/material';
 import { apiErrorCode, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
-import { GameBoard, type BoardToken } from '../board/GameBoard';
+import { GameBoard, type BoardPath, type BoardRange, type BoardToken } from '../board/GameBoard';
 import {
   isSceneryKind,
   type BoardSelection,
@@ -16,6 +32,20 @@ import {
 import { actorColors } from '../board/deployment';
 import { clampToBoard, type BoardDimensions, type Point } from '../board/geometry';
 import { useBoardText } from '../i18n';
+import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
+import { feet, movementEntries, paceRanges } from '../movement/movement';
+import RoundControls from '../round/RoundControls';
+import {
+  isDown,
+  missingInitiatives,
+  phaseDeclarations,
+  sortActors,
+  type ActorProfile,
+  type ActorSort,
+  type RoundAction,
+  type RoundActor,
+} from '../round/round';
+import { fetchActorProfiles, fetchRoundActions, fetchRoundActors } from '../round/round.api';
 
 interface Props {
   game: BoardGame;
@@ -25,6 +55,8 @@ interface Props {
   onBack(): void;
   onRefresh(silent: boolean): void;
   onSaved(board: Board): void;
+  /** The board changed without leaving the page: a movement was set, placed or taken back. */
+  onBoard(board: Board): void;
   onConflict(): void;
 }
 
@@ -52,7 +84,9 @@ function parseDimensions(text: Record<(typeof dimensionFields)[number], string>)
   const height = Number(text.height);
   const grid = Number(text.grid);
   const valid = [width, height, grid].every((value) => Number.isFinite(value) && value > 0);
-  return valid && grid <= width && grid <= height && width <= 2000 && height <= 2000 ? { width, height, grid } : undefined;
+  return valid && grid <= width && grid <= height && width <= 6000 && height <= 6000
+    ? { width, height, grid }
+    : undefined;
 }
 
 /** Fills the window below the header of the shell, whatever its height is. */
@@ -68,10 +102,35 @@ function useRemainingHeight() {
   return { ref, height: `calc(100dvh - ${Math.max(0, Math.round(top))}px)` };
 }
 
-const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved, onConflict }: Props) => {
+const engagementKey = 'rmu.tactical-board.engagement';
+const pacesKey = 'rmu.tactical-board.paces';
+const pathsKey = 'rmu.tactical-board.paths';
+
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const stored = window.localStorage.getItem(key);
+    return stored === null ? fallback : stored === 'true';
+  } catch {
+    return fallback;
+  }
+}
+
+function writeFlag(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // The choice still holds for this visit.
+  }
+}
+
+const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved, onBoard, onConflict }: Props) => {
   const auth = useAuth();
+  const authRef = useRef(auth);
+  authRef.current = auth;
   const notify = useNotify();
   const t = useBoardText();
+  // Professions, NPC categories and other texts shared by the MFEs are in the common namespace.
+  const { t: commonText } = useTranslation();
   const { ref, height } = useRemainingHeight();
 
   const [editing, setEditing] = useState(false);
@@ -87,12 +146,70 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [placing, setPlacing] = useState<SceneryKind | null>(null);
   const [placingToken, setPlacingToken] = useState<string | null>(null);
   const nextSceneryId = useRef(0);
+  // Movement (workspace spec 106): the actions of the round in Tactical and the click the panel is waiting for.
+  const [roundActions, setRoundActions] = useState<RoundAction[] | null>(null);
+  const [roundActors, setRoundActors] = useState<RoundActor[]>([]);
+  const [profiles, setProfiles] = useState<Map<string, ActorProfile>>(() => new Map());
+  const [sort, setSort] = useState<ActorSort>('name');
+  // What the board draws besides the layout: chosen in the View menu and kept in this browser.
+  const [showEngagement, setShowEngagement] = useState(() => readFlag(engagementKey, true));
+  const [showPaces, setShowPaces] = useState(() => readFlag(pacesKey, true));
+  const [showPaths, setShowPaths] = useState(() => readFlag(pathsKey, true));
+  const [viewMenu, setViewMenu] = useState<HTMLElement | null>(null);
+  const [pick, setPick] = useState<PickRequest | null>(null);
+
+  // The stored board is the layout shown, unless it is being edited: a movement or another session changed it.
+  useEffect(() => {
+    if (editing) return;
+    setLayout(layoutOf(board));
+    setDimensionText({
+      width: String(board.dimensions.width),
+      height: String(board.dimensions.height),
+      grid: String(board.dimensions.grid),
+    });
+    // Leaving the editor is handled by save and cancel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board]);
+
+  const reloadActions = useCallback(async () => {
+    try {
+      const [loaded, actors] = await Promise.all([
+        fetchRoundActions(game.id, game.round, authRef.current),
+        fetchRoundActors(game.id, game.round, authRef.current).catch(() => [] as RoundActor[]),
+      ]);
+      setRoundActions(loaded);
+      setRoundActors(actors);
+    } catch (error) {
+      // The board still shows the layout without them.
+      console.error('[tactical-board] The movements of the round could not be loaded', error);
+    }
+  }, [game.id, game.round]);
+
+  useEffect(() => {
+    void reloadActions();
+  }, [reloadActions, game.phase, board.version]);
+
+  // Level, profession and race do not change during the game: loaded once for the actors it has.
+  const profileKey = `${game.actors.map((actor) => actor.id).join(',')}|${roundActors.map((actor) => actor.npcId ?? '').join(',')}`;
+  useEffect(() => {
+    let current = true;
+    fetchActorProfiles(game.actors, roundActors, authRef.current)
+      .then((loaded) => current && setProfiles(loaded))
+      .catch((error) => console.error('[tactical-board] The actor profiles could not be loaded', error));
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileKey]);
 
   // What another session saved shows up when the window gets the focus back; never over unsaved edits.
   useEffect(() => {
     if (editing) return;
     const refresh = () => {
-      if (document.visibilityState === 'visible') onRefresh(true);
+      if (document.visibilityState !== 'visible') return;
+      onRefresh(true);
+      // Initiatives and actions declared in the combat dashboard meanwhile.
+      void reloadActions();
     };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -100,31 +217,99 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [editing, onRefresh]);
+  }, [editing, onRefresh, reloadActions]);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
+  const actions = useMemo(
+    () => roundActions && roundActions.filter((action) => action.actionType === 'movement'),
+    [roundActions]
+  );
+  const rates = useMemo(
+    () =>
+      new Map(roundActors.flatMap(({ actorId, bmr }) => (typeof bmr === 'number' ? [[actorId, bmr] as const] : []))),
+    [roundActors]
+  );
+  const engagement = useMemo(
+    () => new Map(roundActors.map((actor) => [actor.actorId, isDown(actor) ? null : (actor.engagementRange ?? null)])),
+    [roundActors]
+  );
+  const initiatives = useMemo(
+    () => new Map(roundActors.map(({ actorId, initiative }) => [actorId, initiative])),
+    [roundActors]
+  );
+  const phaseNumber = Number(/^phase_(\d+)$/.exec(game.phase)?.[1] ?? 0);
+  // Who has declared in the current phase and whose turn it is, as in the combat dashboard.
+  const declarations = useMemo(
+    () =>
+      phaseNumber > 0 && game.status === 'in_progress' && roundActions
+        ? phaseDeclarations(roundActors, roundActions, phaseNumber)
+        : undefined,
+    [phaseNumber, game.status, roundActors, roundActions]
+  );
   const actorsById = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor])), [game.actors]);
   const tokens = useMemo<BoardToken[]>(
     () =>
       game.actors.flatMap((actor) => {
         const position = layout.positions[actor.id];
-        return position ? [{ id: actor.id, name: actor.name, position, color: colors.get(actor.id) }] : [];
+        return position
+          ? [
+              {
+                id: actor.id,
+                name: actor.name,
+                position,
+                color: colors.get(actor.id),
+                turn: !editing && declarations?.get(actor.id) === 'turn',
+                engagement: !editing && showEngagement ? (engagement.get(actor.id) ?? undefined) : undefined,
+              },
+            ]
+          : [];
       }),
-    [game.actors, layout.positions, colors]
+    [game.actors, layout.positions, colors, declarations, editing, engagement, showEngagement]
   );
   const unplaced = game.actors.filter((actor) => !layout.positions[actor.id]);
   const selectedActor = selection?.type === 'character' ? actorsById.get(selection.id) : undefined;
-  const selectedScenery = selection?.type === 'scenery' ? layout.scenery.find(({ id }) => id === selection.id) : undefined;
+  const selectedScenery =
+    selection?.type === 'scenery' ? layout.scenery.find(({ id }) => id === selection.id) : undefined;
   const dimensions = parseDimensions(dimensionText);
+  const canAct = game.access !== 'read' && game.status !== 'finished';
+  const entries = useMemo(() => movementEntries(actions ?? [], board.movements ?? []), [actions, board.movements]);
+  const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
+  // How far the selected actor gets in a phase at each pace: a guide to choose where it goes.
+  const selectedBmr = selectedActor ? rates.get(selectedActor.id) : undefined;
+  const ranges = useMemo<BoardRange[] | undefined>(
+    () =>
+      selectedBmr
+        ? paceRanges(selectedBmr).map(({ pace, distance }) => ({
+            radius: distance,
+            label: `${t(`board-pace-${pace}`)} ${feet(distance)}`,
+          }))
+        : undefined,
+    [selectedBmr, t]
+  );
+  const paths = useMemo<BoardPath[]>(() => {
+    // A movement whose action is gone from the round (deleted in the combat dashboard) is not drawn.
+    const known = actions && new Set(actions.map((action) => action.id));
+    return (board.movements ?? [])
+      .filter((movement) => movement.round === game.round && (!known || known.has(movement.actionId)))
+      .map((movement) => ({
+        id: movement.actionId,
+        from: movement.from,
+        to: movement.to ?? movement.destination,
+        pending: !movement.to,
+        color: colors.get(movement.actorId),
+      }));
+  }, [actions, board.movements, game.round, colors]);
 
   function select(next: BoardSelection | null) {
     setSelection(next);
     setPlacing(null);
     setPlacingToken(null);
+    setPick(null);
   }
 
-  function selectActor(id: string) {
-    setSelection({ type: 'character', id });
+  function selectActor(id: string | null) {
+    setSelection(id === null ? null : { type: 'character', id });
+    setPick(null);
   }
 
   function placeScenery(kind: SceneryKind, position: Point) {
@@ -238,10 +423,15 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
         auth
       );
       notify.success(t('board-saved'));
+      select(null);
+      setEditing(false);
       onSaved(saved);
     } catch (error) {
-      if (apiErrorCode(error) === 'version-conflict') onConflict();
-      else notify.error(error);
+      if (apiErrorCode(error) === 'version-conflict') {
+        select(null);
+        setEditing(false);
+        onConflict();
+      } else notify.error(error);
     } finally {
       setSaving(false);
     }
@@ -249,39 +439,77 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
 
   const phase = /^phase_(\d+)$/.exec(game.phase)?.[1];
 
-  const actorButton = (actor: BoardActor, active: boolean, onClick: () => void) => (
-    <Box component="li" key={actor.id}>
-      <ButtonBase
-        onClick={onClick}
-        aria-pressed={active}
-        sx={{
-          width: '100%',
-          display: 'flex',
-          justifyContent: 'flex-start',
-          gap: 1,
-          px: 1,
-          py: 0.6,
-          borderRadius: 1,
-          border: 1,
-          borderColor: active ? 'primary.main' : 'transparent',
-          '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' },
-        }}
-      >
-        <Box
-          aria-hidden
-          sx={{ width: 14, height: 14, flexShrink: 0, borderRadius: '50%', bgcolor: colors.get(actor.id) }}
-        />
-        <Box sx={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
-          <Typography variant="body2" sx={{ fontWeight: active ? 700 : 500, overflowWrap: 'anywhere' }}>
-            {actor.name}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {actor.faction.name}
-          </Typography>
-        </Box>
-      </ButtonBase>
-    </Box>
-  );
+  /** Level, profession and race of a character, category and level of an NPC; the faction when they are not known. */
+  const actorSummary = (actor: BoardActor) => {
+    const profile = profiles.get(actor.id);
+    if (!profile) return actor.faction.name;
+    if (profile.kind === 'npc') {
+      return `${commonText(`npc-category-${profile.category}`)} · ${commonText('level')} ${profile.level}`;
+    }
+    const profession = t('board-actor-profession', {
+      profession: commonText(profile.professionId),
+      level: profile.level,
+    });
+    return profile.race ? `${profession} · ${profile.race}` : profession;
+  };
+
+  const actorButton = (actor: BoardActor, active: boolean, onClick: () => void) => {
+    const declaration = editing ? undefined : declarations?.get(actor.id);
+    const initiative = initiatives.get(actor.id);
+    const turn = declaration === 'turn';
+    return (
+      <Box component="li" key={actor.id}>
+        <ButtonBase
+          onClick={onClick}
+          aria-pressed={active}
+          sx={{
+            width: '100%',
+            display: 'flex',
+            justifyContent: 'flex-start',
+            gap: 1,
+            px: 1,
+            py: 0.6,
+            borderRadius: 1,
+            border: 1,
+            borderColor: active ? 'primary.main' : turn ? 'warning.main' : 'transparent',
+            '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' },
+          }}
+        >
+          <Box
+            aria-hidden
+            sx={{ width: 14, height: 14, flexShrink: 0, borderRadius: '50%', bgcolor: colors.get(actor.id) }}
+          />
+          <Box sx={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+            <Typography variant="body2" sx={{ fontWeight: active ? 700 : 500, overflowWrap: 'anywhere' }}>
+              {actor.name}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" component="div">
+              {actorSummary(actor)}
+            </Typography>
+            {declaration && (
+              <Chip
+                size="small"
+                variant={turn ? 'filled' : 'outlined'}
+                color={turn ? 'warning' : declaration === 'declared' ? 'success' : 'default'}
+                label={t(`board-declaration-${declaration}`)}
+                sx={{ mt: 0.5, height: 20 }}
+              />
+            )}
+          </Box>
+          {typeof initiative === 'number' && (
+            <Box sx={{ flexShrink: 0, textAlign: 'right' }} aria-label={t('board-initiative-of', { initiative })}>
+              <Typography sx={{ fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
+                {initiative}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" aria-hidden>
+                {t('board-initiative-short')}
+              </Typography>
+            </Box>
+          )}
+        </ButtonBase>
+      </Box>
+    );
+  };
 
   return (
     <Box
@@ -324,8 +552,29 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           </>
         ) : (
           <>
+            {canEdit && game.status === 'in_progress' && (
+              <RoundControls
+                game={game}
+                missingInitiatives={missingInitiatives(roundActors).length}
+                withoutAction={
+                  [...(declarations?.values() ?? [])].filter((declaration) => declaration !== 'declared').length
+                }
+                openMovements={entries.filter(({ state }) => state === 'open' || state === 'to-place').length}
+                onAdvanced={() => {
+                  // Rolling the initiatives changes neither the phase nor the board: the round is read again here.
+                  onRefresh(true);
+                  void reloadActions();
+                }}
+              />
+            )}
             {canEdit && (
-              <Button variant="contained" onClick={() => setEditing(true)}>
+              <Button
+                variant="contained"
+                onClick={() => {
+                  select(null);
+                  setEditing(true);
+                }}
+              >
                 {t('board-edit')}
               </Button>
             )}
@@ -335,6 +584,53 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             <Button variant="outlined" onClick={onBack}>
               {t('board-back-to-game')}
             </Button>
+          </>
+        )}
+        {!editing && (
+          <>
+            <Button
+              variant="outlined"
+              aria-haspopup="menu"
+              aria-expanded={!!viewMenu}
+              onClick={(event) => setViewMenu(event.currentTarget)}
+            >
+              {t('board-view')}
+            </Button>
+            <Menu anchorEl={viewMenu} open={!!viewMenu} onClose={() => setViewMenu(null)}>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showEngagement}
+                onClick={() => {
+                  writeFlag(engagementKey, !showEngagement);
+                  setShowEngagement(!showEngagement);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showEngagement} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-engagement')} secondary={t('board-view-engagement-help')} />
+              </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showPaces}
+                onClick={() => {
+                  writeFlag(pacesKey, !showPaces);
+                  setShowPaces(!showPaces);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showPaces} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-paces')} secondary={t('board-view-paces-help')} />
+              </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showPaths}
+                onClick={() => {
+                  writeFlag(pathsKey, !showPaths);
+                  setShowPaths(!showPaths);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showPaths} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-paths')} secondary={t('board-view-paths-help')} />
+              </MenuItem>
+            </Menu>
           </>
         )}
         <Button
@@ -366,6 +662,14 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             board={layout.dimensions}
             tokens={tokens}
             scenery={layout.scenery}
+            paths={editing || !showPaths ? undefined : paths}
+            ranges={editing || !showPaces || pick?.range !== undefined ? undefined : ranges}
+            movementRange={editing ? undefined : pick?.range}
+            pickingDestination={!editing && !!pick}
+            onDestination={(point) => {
+              pick?.onPoint(point);
+              setPick(null);
+            }}
             editor={
               editing
                 ? {
@@ -404,7 +708,9 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   ? t('board-hint-place-scenery')
                   : editing
                     ? t('board-hint-edit')
-                    : t('board-hint-view', { grid: layout.dimensions.grid })}
+                    : pick
+                      ? pick.hint
+                      : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
         </Box>
@@ -506,24 +812,78 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               </Paper>
             </>
           ) : (
-            <Paper component="section" variant="outlined" aria-labelledby="board-actors" sx={{ p: 2 }}>
-              <Typography id="board-actors" component="h2" sx={{ fontWeight: 700 }}>
-                {t('board-actors')}
-              </Typography>
-              {tokens.length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {t('board-actors-none')}
-                </Typography>
-              ) : (
-                <Stack component="ul" spacing={0.25} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
-                  {game.actors
-                    .filter((actor) => layout.positions[actor.id])
-                    .map((actor) =>
-                      actorButton(actor, selectedActor?.id === actor.id, () => selectActor(actor.id))
-                    )}
-                </Stack>
+            <>
+              {selectedActor && (
+                <MovementPanel
+                  key={selectedActor.id}
+                  game={game}
+                  board={board}
+                  actor={selectedActor}
+                  position={layout.positions[selectedActor.id]}
+                  entries={entries.filter((entry) => entry.action.actorId === selectedActor.id)}
+                  bmr={rates.get(selectedActor.id)}
+                  canAct={canAct}
+                  picking={!!pick}
+                  onPick={setPick}
+                  onBoard={onBoard}
+                  onActionsChanged={reloadActions}
+                  pacesShown={showPaces}
+                  onOpenDashboard={onBack}
+                />
               )}
-            </Paper>
+              {toPlace.length > 0 && (
+                <Paper component="section" variant="outlined" aria-labelledby="board-to-place" sx={{ p: 2 }}>
+                  <Typography id="board-to-place" component="h2" sx={{ fontWeight: 700 }}>
+                    {t('board-to-place', { count: toPlace.length })}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    {t('board-to-place-help')}
+                  </Typography>
+                  <Stack component="ul" spacing={0.25} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
+                    {[...new Set(toPlace.map((entry) => entry.action.actorId))].map((actorId) => {
+                      const actor = actorsById.get(actorId);
+                      return actor
+                        ? actorButton(actor, selectedActor?.id === actorId, () => selectActor(actorId))
+                        : null;
+                    })}
+                  </Stack>
+                </Paper>
+              )}
+              <Paper component="section" variant="outlined" aria-labelledby="board-actors" sx={{ p: 2 }}>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                  <Typography id="board-actors" component="h2" sx={{ fontWeight: 700 }}>
+                    {t('board-actors')}
+                  </Typography>
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    value={sort}
+                    aria-label={t('board-sort')}
+                    onChange={(_, next: ActorSort | null) => next && setSort(next)}
+                  >
+                    <ToggleButton value="name" sx={{ py: 0.25 }}>
+                      {t('board-sort-name')}
+                    </ToggleButton>
+                    <ToggleButton value="initiative" sx={{ py: 0.25 }}>
+                      {t('board-sort-initiative')}
+                    </ToggleButton>
+                  </ToggleButtonGroup>
+                </Stack>
+                {tokens.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    {t('board-actors-none')}
+                  </Typography>
+                ) : (
+                  <Stack component="ul" spacing={0.25} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
+                    {sortActors(
+                      game.actors.filter((actor) => layout.positions[actor.id]),
+                      sort,
+                      initiatives
+                    ).map((actor) => actorButton(actor, selectedActor?.id === actor.id, () => selectActor(actor.id)))}
+                  </Stack>
+                )}
+              </Paper>
+            </>
           )}
         </Stack>
       </Box>

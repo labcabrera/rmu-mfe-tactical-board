@@ -5,9 +5,11 @@ export type Phase = 1 | 2 | 3 | 4;
 
 export const phases: readonly Phase[] = [1, 2, 3, 4];
 export const board = defaultDimensions;
-export const gatehouseOrigin: Point = { x: 60, y: 42 };
+/** The demo was laid out in meters; the board works in feet (workspace spec 106). */
+export const feetPerMeter = 3.28;
+export const gatehouseOrigin: Point = { x: 197, y: 138 };
 
-export type Pace = { id: string; label: string; metersPerPhase: number };
+export type Pace = { id: string; label: string; feetPerPhase: number };
 export type Character = { id: string; name: string; imageUrl: string; paces: Pace[] };
 export type Participant = { characterId: string; initiative: number; position: Point };
 export type Round = { number: number; phase: Phase; participants: Participant[] };

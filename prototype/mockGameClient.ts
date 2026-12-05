@@ -4,6 +4,7 @@ import mira from './assets/mira.webp';
 import rowan from './assets/rowan.webp';
 import vesh from './assets/vesh.webp';
 import {
+  feetPerMeter,
   gatehouseOrigin,
   isOnBoard,
   reachableDestination,
@@ -18,9 +19,9 @@ export const demoGameId = 'gatehouse';
 
 function paces(walk: number, jog: number, run: number): Pace[] {
   return [
-    { id: 'walk', label: 'Walk', metersPerPhase: walk },
-    { id: 'jog', label: 'Jog', metersPerPhase: jog },
-    { id: 'run', label: 'Run', metersPerPhase: run },
+    { id: 'walk', label: 'Walk', feetPerPhase: Math.round(walk * feetPerMeter) },
+    { id: 'jog', label: 'Jog', feetPerPhase: Math.round(jog * feetPerMeter) },
+    { id: 'run', label: 'Run', feetPerPhase: Math.round(run * feetPerMeter) },
   ];
 }
 
@@ -33,7 +34,7 @@ const characters: Character[] = [
 ];
 
 function gatehousePosition(x: number, y: number): Point {
-  return { x: gatehouseOrigin.x + x, y: gatehouseOrigin.y + y };
+  return { x: Math.round(gatehouseOrigin.x + x * feetPerMeter), y: Math.round(gatehouseOrigin.y + y * feetPerMeter) };
 }
 
 const round: Round = {
@@ -69,6 +70,6 @@ export const mockGameClient: GameClient = {
     if (!pace) return { ok: false, reason: 'That pace is unavailable for this character.' };
     if (!isOnBoard(move.destination)) return { ok: false, reason: 'Choose a destination on the board.' };
 
-    return { ok: true, position: reachableDestination(origin, move.destination, pace.metersPerPhase) };
+    return { ok: true, position: reachableDestination(origin, move.destination, pace.feetPerPhase) };
   },
 };

@@ -114,8 +114,7 @@ const BoardPage = () => {
 
   return (
     <BoardSession
-      // A new version (saved here or by another session) starts from the stored layout again.
-      key={`${game.id}:${board.version}`}
+      key={game.id}
       game={game}
       board={board}
       sides={sides}
@@ -123,6 +122,7 @@ const BoardPage = () => {
       onBack={backToGame}
       onRefresh={(silent) => reload(silent)}
       onSaved={(saved) => setLoad({ status: 'ready', data: { game, board: saved, sides } })}
+      onBoard={(changed) => setLoad({ status: 'ready', data: { game, board: changed, sides } })}
       onConflict={() => {
         notify.warning(t('board-version-conflict'));
         void reload();

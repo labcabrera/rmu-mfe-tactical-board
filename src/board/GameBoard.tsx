@@ -5,7 +5,7 @@ import {
   type Camera, type Viewport,
 } from './boardCamera';
 import { useBoardText } from '../i18n';
-import { drawTerrain, pixelsPerMeter } from './boardDrawing';
+import { drawTerrain, pixelsPerFoot } from './boardDrawing';
 import {
   clampToBoard, distanceBetween, isOnBoard, reachableDestination, type BoardDimensions, type Point,
 } from './geometry';
@@ -13,12 +13,66 @@ import {
   drawScenery, hitsScenery, isSceneryKind, sceneryDragType, type BoardSelection, type Scenery, type SceneryKind,
 } from './boardScenery';
 
-/** A token on the board: an actor of the game at a position, in meters. */
-export type BoardToken = { id: string; name: string; position: Point; imageUrl?: string; color?: string };
+/** A token on the board: an actor of the game at a position, in feet. */
+/** `turn`: the actor is the next to declare in the phase, and its token gets a ring. */
+export type BoardToken = {
+  id: string;
+  name: string;
+  position: Point;
+  imageUrl?: string;
+  color?: string;
+  turn?: boolean;
+  /** Reach of its melee attacks, in feet: a shaded zone around the token. */
+  engagement?: number;
+};
 type Token = BoardToken;
-const tokenRadius = 24;
+/** A circle around the selected token, with its label on it. */
+export type BoardRange = { radius: number; label: string };
+
+/** A movement drawn on the board: an arrow to where it goes while `pending`, the trail it left once done. */
+export type BoardPath = { id: string; from: Point; to: Point; pending: boolean; color?: string };
+
+function drawPath(ctx: CanvasRenderingContext2D, path: BoardPath, scale: number) {
+  const fromX = path.from.x * pixelsPerFoot;
+  const fromY = path.from.y * pixelsPerFoot;
+  const toX = path.to.x * pixelsPerFoot;
+  const toY = path.to.y * pixelsPerFoot;
+  const length = Math.hypot(toX - fromX, toY - fromY);
+  if (length < 1) return;
+  ctx.save();
+  ctx.globalAlpha = path.pending ? 0.95 : 0.55;
+  ctx.strokeStyle = path.pending ? accent : (path.color ?? '#c8c4ac');
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.lineWidth = (path.pending ? 2.5 : 2) / scale;
+  if (path.pending) ctx.setLineDash([8 / scale, 6 / scale]);
+  ctx.beginPath();
+  ctx.moveTo(fromX, fromY);
+  ctx.lineTo(toX, toY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (path.pending) {
+    const head = Math.min(14 / scale, length / 2);
+    const angle = Math.atan2(toY - fromY, toX - fromX);
+    ctx.beginPath();
+    ctx.moveTo(toX, toY);
+    ctx.lineTo(toX - head * Math.cos(angle - 0.45), toY - head * Math.sin(angle - 0.45));
+    ctx.lineTo(toX - head * Math.cos(angle + 0.45), toY - head * Math.sin(angle + 0.45));
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(fromX, fromY, 4 / scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+/** 2.5' on the board: a token fills a 5' square. */
+const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
+const turnColor = '#f0a83a';
+/** Slowest pace first: cool to warm. */
+const rangeColors = ['#8fb7c9', '#9ccf9a', '#d8d48a', '#e9bd73', '#e59a66', '#e07a6a'];
 
 type BoardView = { viewport: Viewport; camera: Camera; pixelRatio: number };
 type PointerGesture = {
@@ -43,12 +97,17 @@ interface Props {
   board: BoardDimensions;
   tokens: Token[];
   scenery: Scenery[];
+  /** Reach of the selected token at each pace, in feet: one labeled circle each. */
+  ranges?: BoardRange[];
+  /** Movements of the round (workspace spec 106). */
+  paths?: BoardPath[];
   editor?: EditorInteractions;
   selectedId: string | null;
   destination?: Point;
   movementRange?: number;
   pickingDestination?: boolean;
-  onSelect(id: string): void;
+  /** A token was clicked, or null: the click was on anything else. */
+  onSelect(id: string | null): void;
   onDestination?(point: Point): void;
 }
 
@@ -69,10 +128,10 @@ function drawToken(
   selected: boolean,
   board: BoardDimensions
 ) {
-  const mapWidth = board.width * pixelsPerMeter;
-  const mapHeight = board.height * pixelsPerMeter;
-  const x = token.position.x * pixelsPerMeter;
-  const y = token.position.y * pixelsPerMeter;
+  const mapWidth = board.width * pixelsPerFoot;
+  const mapHeight = board.height * pixelsPerFoot;
+  const x = token.position.x * pixelsPerFoot;
+  const y = token.position.y * pixelsPerFoot;
   ctx.save();
   ctx.translate(x, y);
   ctx.beginPath();
@@ -91,7 +150,7 @@ function drawToken(
       side, side, -tokenRadius, -tokenRadius, tokenRadius * 2, tokenRadius * 2);
   } else {
     ctx.fillStyle = '#f2ead8';
-    ctx.font = 'bold 19px system-ui';
+    ctx.font = 'bold 15px system-ui';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(tokenInitials(token.name), 0, 0);
@@ -100,16 +159,23 @@ function drawToken(
   ctx.strokeStyle = selected ? accent : '#c8c4ac';
   ctx.lineWidth = selected ? 4 : 2;
   ctx.stroke();
+  if (token.turn) {
+    ctx.beginPath();
+    ctx.arc(0, 0, tokenRadius + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = turnColor;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
 
-  ctx.font = selected ? 'bold 16px system-ui' : '600 15px system-ui';
+  ctx.font = selected ? 'bold 14px system-ui' : '600 13px system-ui';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const label = token.name;
   const labelWidth = ctx.measureText(label).width + 16;
   const labelX = Math.min(Math.max(0, labelWidth / 2 - x), mapWidth - x - labelWidth / 2);
-  const labelY = y + 56 > mapHeight ? -43 : 43;
+  const labelY = y + 48 > mapHeight ? -36 : 36;
   ctx.beginPath();
-  ctx.roundRect(labelX - labelWidth / 2, labelY - 12, labelWidth, 24, 5);
+  ctx.roundRect(labelX - labelWidth / 2, labelY - 10, labelWidth, 20, 5);
   ctx.fillStyle = '#161c17ed';
   ctx.fill();
   ctx.fillStyle = selected ? accent : '#ece9da';
@@ -118,12 +184,12 @@ function drawToken(
 }
 
 export function GameBoard({
-  board, tokens, scenery, editor, selectedId, destination, movementRange, pickingDestination = false, onSelect,
+  board, tokens, scenery, paths, ranges, editor, selectedId, destination, movementRange, pickingDestination = false, onSelect,
   onDestination,
 }: Props) {
   const t = useBoardText();
-  const mapWidth = board.width * pixelsPerMeter;
-  const mapHeight = board.height * pixelsPerMeter;
+  const mapWidth = board.width * pixelsPerFoot;
+  const mapHeight = board.height * pixelsPerFoot;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(() => new Map());
   const [view, setView] = useState<BoardView | null>(null);
@@ -174,7 +240,7 @@ export function GameBoard({
     const ratioY = canvas.height / viewport.height;
     const topLeft = boardPointAt({ x: 0, y: 0 }, camera, viewport);
     const bottomRight = boardPointAt({ x: viewport.width, y: viewport.height }, camera, viewport);
-    const scale = camera.scale / pixelsPerMeter;
+    const scale = camera.scale / pixelsPerFoot;
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(
@@ -188,11 +254,79 @@ export function GameBoard({
     ctx.rect(0, 0, mapWidth, mapHeight);
     ctx.clip();
     for (const item of scenery) drawScenery(ctx, item, item.id === selectedSceneryId, scale);
+    // The zone each actor threatens, under the paths and the tokens.
+    if (tokens.some((token) => token.engagement)) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, mapWidth, mapHeight);
+      ctx.clip();
+      for (const token of tokens) {
+        if (!token.engagement) continue;
+        ctx.beginPath();
+        ctx.arc(token.position.x * pixelsPerFoot, token.position.y * pixelsPerFoot, token.engagement * pixelsPerFoot, 0, Math.PI * 2);
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = token.color ?? '#c8c4ac';
+        ctx.fill();
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = token.color ?? '#c8c4ac';
+        ctx.lineWidth = 1 / scale;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.restore();
 
+    if (paths?.length) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, mapWidth, mapHeight);
+      ctx.clip();
+      for (const path of paths) drawPath(ctx, path, scale);
+      ctx.restore();
+    }
+
+    if (selected && ranges?.length) {
+      const sourceX = selected.position.x * pixelsPerFoot;
+      const sourceY = selected.position.y * pixelsPerFoot;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, mapWidth, mapHeight);
+      ctx.clip();
+      ctx.lineWidth = 1.5 / scale;
+      ctx.font = `600 ${12 / scale}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ranges.forEach(({ radius, label }, index) => {
+        const pixels = radius * pixelsPerFoot;
+        const color = rangeColors[index % rangeColors.length];
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = color;
+        ctx.setLineDash([6 / scale, 5 / scale]);
+        ctx.beginPath();
+        ctx.arc(sourceX, sourceY, pixels, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // A circle too small on screen keeps no label: it would cover the token. Zooming in shows it.
+        if (pixels * scale < 34) return;
+        // The labels go round the circles so the ones of close paces do not pile up.
+        const angle = -Math.PI / 2 + index * 0.8;
+        const labelX = sourceX + Math.cos(angle) * pixels;
+        const labelY = sourceY + Math.sin(angle) * pixels;
+        const width = ctx.measureText(label).width + 10 / scale;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#161c17ee';
+        ctx.beginPath();
+        ctx.roundRect(labelX - width / 2, labelY - 9 / scale, width, 18 / scale, 4 / scale);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.fillText(label, labelX, labelY);
+      });
+      ctx.restore();
+    }
+
     if (selected && movementRange !== undefined) {
-      const sourceX = selected.position.x * pixelsPerMeter;
-      const sourceY = selected.position.y * pixelsPerMeter;
+      const sourceX = selected.position.x * pixelsPerFoot;
+      const sourceY = selected.position.y * pixelsPerFoot;
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, mapWidth, mapHeight);
@@ -202,14 +336,14 @@ export function GameBoard({
       ctx.fillStyle = '#e9bd7322';
       ctx.lineWidth = 2 / scale;
       ctx.beginPath();
-      ctx.arc(sourceX, sourceY, movementRange * pixelsPerMeter, 0, Math.PI * 2);
+      ctx.arc(sourceX, sourceY, movementRange * pixelsPerFoot, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       if (destination) {
         const endpoint = reachableDestination(selected.position, destination, movementRange);
-        const endX = endpoint.x * pixelsPerMeter;
-        const endY = endpoint.y * pixelsPerMeter;
+        const endX = endpoint.x * pixelsPerFoot;
+        const endY = endpoint.y * pixelsPerFoot;
         ctx.setLineDash([8 / scale, 6 / scale]);
         ctx.beginPath();
         ctx.moveTo(sourceX, sourceY);
@@ -230,7 +364,7 @@ export function GameBoard({
       if (token !== selected) drawToken(ctx, token, token.imageUrl ? images.get(token.imageUrl) : undefined, false, board);
     }
     if (selected) drawToken(ctx, selected, selected.imageUrl ? images.get(selected.imageUrl) : undefined, true, board);
-  }, [view, tokens, scenery, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
+  }, [view, tokens, scenery, paths, ranges, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
 
   function pointFromClient(client: Point, canvas: HTMLCanvasElement, current: BoardView, requireInside = false) {
     const rect = canvas.getBoundingClientRect();
@@ -240,7 +374,7 @@ export function GameBoard({
   }
 
   function tokenAt(point: Point) {
-    const hits = (token: Token) => distanceBetween(token.position, point) <= (tokenRadius + 5) / pixelsPerMeter;
+    const hits = (token: Token) => distanceBetween(token.position, point) <= (tokenRadius + 4) / pixelsPerFoot;
     return selected && hits(selected) ? selected : tokens.slice().reverse().find(hits);
   }
 
@@ -309,7 +443,12 @@ export function GameBoard({
     if (!view || current.dragging) return;
 
     const point = pointFromClient({ x: event.clientX, y: event.clientY }, event.currentTarget, view, true);
-    if (!point || !isOnBoard(point, board)) return;
+    if (!point) return;
+    if (!isOnBoard(point, board)) {
+      // A click outside the map, like one on empty ground, lets go of the selected token.
+      if (!editor && !pickingDestination) onSelect(null);
+      return;
+    }
     if (editor) {
       if (editor.placingToken) editor.onPlaceToken?.(editor.placingToken, point);
       else if (editor.placing) editor.onPlace(editor.placing, point);
@@ -320,8 +459,8 @@ export function GameBoard({
       onDestination?.({ x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 });
       return;
     }
-    const hit = tokenAt(point);
-    if (hit) onSelect(hit.id);
+    // A click on anything but a token deselects.
+    onSelect(tokenAt(point)?.id ?? null);
   }
 
   function allowSceneryDrop(event: DragEvent<HTMLCanvasElement>) {
