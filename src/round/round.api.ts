@@ -19,6 +19,7 @@ type ActorRoundDto = {
   initiative?: { roll?: number; total?: number };
   effects?: { status: string; value?: number }[];
   apCapacity?: number[];
+  hp?: { current: number; max: number };
   apLedger?: { phase: number; ap: number; kind?: string }[];
   movement?: { bmr?: number };
   attacks?: RoundAttack[];
@@ -43,6 +44,7 @@ export async function fetchRoundActors(gameId: string, round: number, auth: Auth
     initiative: actorRound.initiative?.roll ? (actorRound.initiative.total ?? null) : null,
     effects: actorRound.effects ?? [],
     apCapacity: actorRound.apCapacity,
+    hp: actorRound.hp,
     apLedger: actorRound.apLedger,
     bmr: actorRound.movement?.bmr,
     engagementRange: engagementRange(actorRound.attacks ?? []),

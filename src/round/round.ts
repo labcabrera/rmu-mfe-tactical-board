@@ -23,6 +23,8 @@ export type RoundActor = {
   /** Total of the initiative, null until it is rolled. */
   initiative: number | null;
   effects: { status: string; value?: number }[];
+  /** Hit points now and at full health. */
+  hp?: { current: number; max: number };
   apCapacity?: number[];
   /** Action points used or lost in the round, by phase; absent in older actor rounds. */
   apLedger?: { phase: number; ap: number; kind?: string }[];
@@ -170,6 +172,19 @@ export function movementMarkers(
     result.set(actor.actorId, moved ? 'used' : 'available');
   }
   return result;
+}
+
+/** How full the health bar of a token is (0 to 1) and how bad that is. */
+export type Health = { ratio: number; level: 'good' | 'hurt' | 'critical' };
+
+/**
+ * The health bar of an actor: its hit points over its maximum, never below empty nor above full. `hurt` from half down
+ * and `critical` from a quarter down. Undefined without hit points to show.
+ */
+export function health(hp: { current: number; max: number } | undefined): Health | undefined {
+  if (!hp || !(hp.max > 0)) return undefined;
+  const ratio = Math.min(1, Math.max(0, hp.current / hp.max));
+  return { ratio, level: ratio <= 0.25 ? 'critical' : ratio <= 0.5 ? 'hurt' : 'good' };
 }
 
 /** By name, or by initiative from the highest; actors without one go last, by name. */

@@ -39,6 +39,7 @@ import { placeBoardMovement, removeBoardMovement } from '../movement/board-movem
 import { feet, landingPoint, movementEntries, paceRanges } from '../movement/movement';
 import {
   actionMarkers,
+  health,
   isDown,
   movementMarkers,
   phaseDeclarations,
@@ -112,6 +113,7 @@ const attacksKey = 'rmu.tactical-board.attacks';
 const imagesKey = 'rmu.tactical-board.images';
 const actionMarkersKey = 'rmu.tactical-board.action-markers';
 const movementMarkersKey = 'rmu.tactical-board.movement-markers';
+const healthKey = 'rmu.tactical-board.health';
 const attackColor = '#e5484d';
 
 /** The image of a token: the small thumbnail of a base image, with the image itself in case it is missing. */
@@ -184,6 +186,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [showImages, setShowImages] = useState(() => readFlag(imagesKey, false));
   const [showActionMarkers, setShowActionMarkers] = useState(() => readFlag(actionMarkersKey, true));
   const [showMovementMarkers, setShowMovementMarkers] = useState(() => readFlag(movementMarkersKey, true));
+  const [showHealth, setShowHealth] = useState(() => readFlag(healthKey, true));
   const boardRef = useRef(board);
   boardRef.current = board;
 
@@ -250,6 +253,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   }, [editing, onRefresh, reloadActions]);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
+  const healthByActor = useMemo(
+    () => new Map(roundActors.map((actor) => [actor.actorId, health(actor.hp)])),
+    [roundActors]
+  );
   const imagePaths = useMemo(() => new Map(roundActors.map((actor) => [actor.actorId, actor.imageUrl])), [roundActors]);
   const downActors = useMemo(() => new Set(roundActors.filter(isDown).map((actor) => actor.actorId)), [roundActors]);
   // The targets of the open attacks of the selected actor get a ring.
@@ -311,6 +318,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 position,
                 color: colors.get(actor.id),
                 ...(showImages ? tokenImage(imagePaths.get(actor.id)) : {}),
+                health: !editing && showHealth ? healthByActor.get(actor.id) : undefined,
                 action: !editing && showActionMarkers ? markers?.action.get(actor.id) : undefined,
                 movement: !editing && showMovementMarkers ? markers?.movement.get(actor.id) : undefined,
                 turn: !editing && declarations?.get(actor.id) === 'turn',
@@ -332,6 +340,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       showImages,
       imagePaths,
       markers,
+      showHealth,
+      healthByActor,
       showActionMarkers,
       showMovementMarkers,
       downActors,
@@ -829,6 +839,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   primary={t('board-view-movement-markers')}
                   secondary={t('board-view-movement-markers-help')}
                 />
+              </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showHealth}
+                onClick={() => {
+                  writeFlag(healthKey, !showHealth);
+                  setShowHealth(!showHealth);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showHealth} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-health')} secondary={t('board-view-health-help')} />
               </MenuItem>
             </Menu>
           </>

@@ -30,6 +30,8 @@ export type BoardToken = {
   targeted?: boolean;
   /** Mark over the token: whether its actor can act, is acting or is done in the phase (workspace spec 109). */
   action?: 'available' | 'acting' | 'done';
+  /** Health bar over the token: how full it is (0 to 1) and its color. */
+  health?: { ratio: number; level: 'good' | 'hurt' | 'critical' };
   /** Badge at the bottom right: whether its actor may still move in the phase. */
   movement?: 'available' | 'used';
   /** Reach of its melee attacks, in feet: a shaded zone around the token. */
@@ -95,6 +97,8 @@ const accent = '#f2c981';
 const dragThreshold = 6;
 const turnColor = '#f0a83a';
 const actionColors = { available: '#3fb950', acting: turnColor, done: '#4c9aff' };
+const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
+const healthBarOffset = 18;
 const movementColors = { available: '#3fb950', used: '#8b9198' };
 const attackColor = '#e5484d';
 /** Slowest pace first: cool to warm. */
@@ -206,6 +210,20 @@ function drawToken(
 
   // The marks of the phase; too small on screen they would only be noise.
   if (scale >= 0.45) {
+    if (token.health) {
+      const width = tokenRadius * 2;
+      const top = -(tokenRadius + healthBarOffset);
+      ctx.beginPath();
+      ctx.roundRect(-width / 2 - 1, top - 1, width + 2, 7, 3);
+      ctx.fillStyle = '#10151a';
+      ctx.fill();
+      if (token.health.ratio > 0) {
+        ctx.beginPath();
+        ctx.roundRect(-width / 2, top, Math.max(2, width * token.health.ratio), 5, 2);
+        ctx.fillStyle = healthColors[token.health.level];
+        ctx.fill();
+      }
+    }
     if (token.action) {
       ctx.beginPath();
       ctx.arc(0, -(tokenRadius + 4), 6, 0, Math.PI * 2);
@@ -247,7 +265,8 @@ function drawToken(
   const label = token.name;
   const labelWidth = ctx.measureText(label).width + 16;
   const labelX = Math.min(Math.max(0, labelWidth / 2 - x), mapWidth - x - labelWidth / 2);
-  const labelY = y + 48 > mapHeight ? -36 : 36;
+  // Near the bottom edge the name goes over the token, above the health bar when there is one.
+  const labelY = y + 48 > mapHeight ? (token.health ? -52 : -36) : 36;
   ctx.beginPath();
   ctx.roundRect(labelX - labelWidth / 2, labelY - 10, labelWidth, 20, 5);
   ctx.fillStyle = '#161c17ed';
