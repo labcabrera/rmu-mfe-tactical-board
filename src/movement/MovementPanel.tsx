@@ -3,11 +3,11 @@ import { useAuth } from 'react-oidc-context';
 import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import { useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import type { Board, BoardActor, BoardGame } from '../api/board.dto';
-import type { Point } from '../board/geometry';
+import { facingTowards, type Point } from '../board/geometry';
 import { isActionClosed } from '../combat/combat';
 import { useBoardText } from '../i18n';
 import type { RoundAction } from '../round/round';
-import { placeBoardMovement, removeBoardMovement, setBoardMovement } from './board-movement.api';
+import { placeBoardMovement, removeBoardMovement, setActorFacing, setBoardMovement } from './board-movement.api';
 import { canDeclareMovement, feet, landingPoint, type MovementEntry } from './movement';
 import { declareMovement } from './tactical.api';
 
@@ -119,6 +119,16 @@ const MovementPanel = ({
           }
           onOpenAction(action.id);
         }),
+    });
+  }
+
+  /** Turns the actor to face the point clicked on the map. */
+  function face() {
+    if (!position) return;
+    onPick({
+      hint: t('board-face-hint', { name: actor.name }),
+      onPoint: (point) =>
+        void run(async () => onBoard(await setActorFacing(game.id, actor.id, facingTowards(position, point), auth))),
     });
   }
 
@@ -313,6 +323,16 @@ const MovementPanel = ({
           <Button variant="outlined" disabled={disabled || !mayMove} onClick={() => declare(true)}>
             {t('board-move-declare-free')}
           </Button>
+        </Stack>
+      )}
+      {canAct && position && (
+        <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
+          <Button variant="outlined" disabled={disabled} onClick={face}>
+            {t('board-face')}
+          </Button>
+          <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 140 }}>
+            {t('board-face-help')}
+          </Typography>
         </Stack>
       )}
       {canDeclare && !mayMove && (

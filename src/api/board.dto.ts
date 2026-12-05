@@ -22,7 +22,8 @@ export type BoardGame = {
   actors: BoardActor[];
 };
 
-export type ActorPosition = { actorId: string; position: Point };
+/** `facing`: where the actor faces, in degrees clockwise from the positive x axis (0 right, 90 down); absent until set. */
+export type ActorPosition = { actorId: string; position: Point; facing?: number };
 
 /**
  * Where a movement action of Tactical goes (workspace spec 106): from where its actor was to `destination`; `to` is

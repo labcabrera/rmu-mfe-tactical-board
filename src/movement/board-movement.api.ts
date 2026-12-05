@@ -37,6 +37,17 @@ export async function placeBoardMovement(
   return await callApi(auth, `${movementUrl(gameId, actionId)}/place`, json('PATCH', { to }));
 }
 
+/** Turns an actor on the board to face a direction, in degrees clockwise from the positive x axis. */
+export async function setActorFacing(
+  gameId: string,
+  actorId: string,
+  facing: number,
+  auth: AuthContextProps
+): Promise<Board> {
+  const url = `${apiTacticalBoardUrl}/tactical-boards/${encodeURIComponent(gameId)}/actors/${encodeURIComponent(actorId)}/facing`;
+  return await callApi(auth, url, json('PUT', { facing }));
+}
+
 /** Removes the movement; a placed one takes its actor back to where it started. */
 export async function removeBoardMovement(gameId: string, actionId: string, auth: AuthContextProps): Promise<Board> {
   return await callApi(auth, movementUrl(gameId, actionId), { method: 'DELETE' });
