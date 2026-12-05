@@ -30,6 +30,8 @@ export type BoardToken = {
   targeted?: boolean;
   /** Mark over the token: whether its actor can act, is acting or is done in the phase (workspace spec 109). */
   action?: 'available' | 'acting' | 'done';
+  /** Where its actor faces, in degrees clockwise from the positive x axis: an arrow on the edge of the token. */
+  facing?: number;
   /** Health bar over the token: how full it is (0 to 1) and its color. */
   health?: { ratio: number; level: 'good' | 'hurt' | 'critical' };
   /** Badge at the bottom right: whether its actor may still move in the phase. */
@@ -106,6 +108,8 @@ const turnColor = '#f0a83a';
 const actionColors = { available: '#3fb950', acting: turnColor, done: '#4c9aff' };
 const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
 const healthBarOffset = 18;
+const flankColor = '#e3b341';
+const rearColor = '#e5484d';
 const movementColors = { available: '#3fb950', used: '#8b9198' };
 const attackColor = '#e5484d';
 /** Slowest pace first: cool to warm. */
@@ -213,6 +217,23 @@ function drawToken(
     ctx.strokeStyle = turnColor;
     ctx.lineWidth = 3;
     ctx.stroke();
+  }
+
+  if (token.facing !== undefined) {
+    // An arrowhead on the edge of the token, pointing where its actor faces.
+    ctx.save();
+    ctx.rotate((token.facing * Math.PI) / 180);
+    ctx.beginPath();
+    ctx.moveTo(tokenRadius + 11, 0);
+    ctx.lineTo(tokenRadius + 1, -6.5);
+    ctx.lineTo(tokenRadius + 1, 6.5);
+    ctx.closePath();
+    ctx.fillStyle = selected ? accent : '#f2ead8';
+    ctx.fill();
+    ctx.strokeStyle = '#10151a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // The marks of the phase; too small on screen they would only be noise.
@@ -371,11 +392,44 @@ export function GameBoard({
       ctx.clip();
       for (const token of tokens) {
         if (!token.engagement) continue;
-        ctx.beginPath();
-        ctx.arc(token.position.x * pixelsPerFoot, token.position.y * pixelsPerFoot, tokenRadius + token.engagement * pixelsPerFoot, 0, Math.PI * 2);
-        ctx.globalAlpha = 0.16;
-        ctx.fillStyle = token.color ?? '#c8c4ac';
-        ctx.fill();
+        const centerX = token.position.x * pixelsPerFoot;
+        const centerY = token.position.y * pixelsPerFoot;
+        const reach = tokenRadius + token.engagement * pixelsPerFoot;
+        if (token.facing !== undefined) {
+          // Front, flanks and rear of the actor (half the circle, 60 degrees each flank and 60 the rear).
+          const front = (token.facing * Math.PI) / 180;
+          const arc = (from: number, to: number, color: string, alpha: number) => {
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.arc(centerX, centerY, reach, front + from, front + to);
+            ctx.closePath();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = color;
+            ctx.fill();
+          };
+          const sixth = Math.PI / 3;
+          arc(-Math.PI / 2, Math.PI / 2, token.color ?? '#c8c4ac', 0.16);
+          arc(Math.PI / 2, Math.PI / 2 + sixth, flankColor, 0.2);
+          arc(-Math.PI / 2 - sixth, -Math.PI / 2, flankColor, 0.2);
+          arc(Math.PI / 2 + sixth, Math.PI / 2 + 2 * sixth, rearColor, 0.26);
+          ctx.globalAlpha = 0.45;
+          ctx.strokeStyle = token.color ?? '#c8c4ac';
+          ctx.lineWidth = 1 / scale;
+          ctx.beginPath();
+          for (const edge of [Math.PI / 2, Math.PI / 2 + sixth, -Math.PI / 2, -Math.PI / 2 - sixth]) {
+            ctx.moveTo(centerX + Math.cos(front + edge) * tokenRadius, centerY + Math.sin(front + edge) * tokenRadius);
+            ctx.lineTo(centerX + Math.cos(front + edge) * reach, centerY + Math.sin(front + edge) * reach);
+          }
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, reach, 0, Math.PI * 2);
+        } else {
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, reach, 0, Math.PI * 2);
+          ctx.globalAlpha = 0.16;
+          ctx.fillStyle = token.color ?? '#c8c4ac';
+          ctx.fill();
+        }
         ctx.globalAlpha = 0.55;
         ctx.strokeStyle = token.color ?? '#c8c4ac';
         ctx.lineWidth = 1 / scale;
@@ -406,6 +460,9 @@ export function GameBoard({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const placed = { pace: 0, weapon: 0 };
+      // A shot goes to the front of its actor: with a facing, the bands of a weapon cover that half only.
+      const front = selected.facing === undefined ? undefined : (selected.facing * Math.PI) / 180;
+      let farthest = 0;
       ranges.forEach(({ radius, label, color: own, weapon }, index) => {
         // From the edge of the token, as every distance on the board: the circle is where its front gets.
         const pixels = tokenRadius + radius * pixelsPerFoot;
@@ -415,13 +472,21 @@ export function GameBoard({
         ctx.strokeStyle = color;
         ctx.setLineDash(weapon ? [] : [6 / scale, 5 / scale]);
         ctx.beginPath();
-        ctx.arc(sourceX, sourceY, pixels, 0, Math.PI * 2);
+        if (weapon && front !== undefined) {
+          ctx.arc(sourceX, sourceY, pixels, front - Math.PI / 2, front + Math.PI / 2);
+          farthest = Math.max(farthest, pixels);
+        } else {
+          ctx.arc(sourceX, sourceY, pixels, 0, Math.PI * 2);
+        }
         ctx.stroke();
         ctx.setLineDash([]);
         // A circle too small on screen keeps no label: it would cover the token. Zooming in shows it.
         if (pixels * scale < 34) return;
         // The labels go round the circles so the ones of close paces do not pile up.
-        let angle = (weapon ? Math.PI / 2 : -Math.PI / 2) + place * 0.8;
+        const sector = weapon && front !== undefined;
+        let angle = sector
+          ? front + (place % 2 === 0 ? 1 : -1) * Math.ceil(place / 2) * 0.3
+          : (weapon ? Math.PI / 2 : -Math.PI / 2) + place * 0.8;
         if (weapon) {
           // The circle of a weapon is often larger than the view: its label goes to the nearest point of it in sight.
           const margin = 44 / scale;
@@ -437,7 +502,9 @@ export function GameBoard({
           };
           const step = Math.PI / 18;
           const turns = Array.from({ length: 36 }, (_, turn) => (turn % 2 === 0 ? 1 : -1) * Math.ceil(turn / 2) * step);
-          const visible = turns.map((turn) => angle + turn).find(inSight);
+          const inArc = (candidate: number) =>
+            front === undefined || Math.abs(Math.atan2(Math.sin(candidate - front), Math.cos(candidate - front))) <= 1.4;
+          const visible = turns.map((turn) => angle + turn).find((candidate) => inArc(candidate) && inSight(candidate));
           if (visible === undefined) return;
           angle = visible;
         }
@@ -452,6 +519,18 @@ export function GameBoard({
         ctx.fillStyle = color;
         ctx.fillText(label, labelX, labelY);
       });
+      if (front !== undefined && farthest > 0) {
+        // The two sides of the half the weapon covers, out to its last band.
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = '#e6e2c8';
+        ctx.lineWidth = 1 / scale;
+        ctx.beginPath();
+        for (const side of [front - Math.PI / 2, front + Math.PI / 2]) {
+          ctx.moveTo(sourceX + Math.cos(side) * tokenRadius, sourceY + Math.sin(side) * tokenRadius);
+          ctx.lineTo(sourceX + Math.cos(side) * farthest, sourceY + Math.sin(side) * farthest);
+        }
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

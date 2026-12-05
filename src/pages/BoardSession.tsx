@@ -68,6 +68,8 @@ interface Props {
 type Layout = {
   dimensions: BoardDimensions;
   positions: Record<string, Point>;
+  /** Where each actor faces, in degrees; none until someone sets it or the actor moves. */
+  facings: Record<string, number>;
   scenery: Scenery[];
   unknownScenery: StoredScenery[];
 };
@@ -76,6 +78,9 @@ function layoutOf(board: Board): Layout {
   return {
     dimensions: board.dimensions,
     positions: Object.fromEntries(board.actorPositions.map(({ actorId, position }) => [actorId, position])),
+    facings: Object.fromEntries(
+      board.actorPositions.flatMap(({ actorId, facing }) => (facing === undefined ? [] : [[actorId, facing]]))
+    ),
     scenery: board.scenery.filter((item): item is Scenery => isSceneryKind(item.kind)),
     unknownScenery: board.scenery.filter((item) => !isSceneryKind(item.kind)),
   };
@@ -323,6 +328,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 name: actor.name,
                 position,
                 color: colors.get(actor.id),
+                facing: layout.facings[actor.id],
                 ...(showImages ? tokenImage(imagePaths.get(actor.id)) : {}),
                 health: !editing && showHealth ? healthByActor.get(actor.id) : undefined,
                 action: !editing && showActionMarkers ? markers?.action.get(actor.id) : undefined,
@@ -338,6 +344,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     [
       game.actors,
       layout.positions,
+      layout.facings,
       colors,
       declarations,
       editing,
