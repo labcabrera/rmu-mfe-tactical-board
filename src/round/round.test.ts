@@ -8,6 +8,7 @@ import {
   sortActors,
   type RoundAction,
   type RoundActor,
+  weaponRanges,
 } from './round';
 
 const actor = (actorId: string, initiative: number | null, patch: Partial<RoundActor> = {}): RoundActor => ({
@@ -206,5 +207,34 @@ describe('health', () => {
   it('is nothing without hit points to show', () => {
     expect(health(undefined)).toBeUndefined();
     expect(health({ current: 0, max: 0 })).toBeUndefined();
+  });
+});
+
+describe('weaponRanges', () => {
+  const bow = {
+    type: 'ranged',
+    attackName: 'Short bow',
+    ranges: [
+      { from: 51, to: 100, bonus: -20 },
+      { from: 0, to: 10, bonus: 15 },
+      { from: 11, to: 50, bonus: 0 },
+    ],
+  };
+
+  it('gives the bands of the ranged weapon, nearest first', () => {
+    expect(weaponRanges([{ type: 'melee', meleeRange: 5 }, bow])).toEqual({
+      name: 'Short bow',
+      bands: [
+        { to: 10, bonus: 15 },
+        { to: 50, bonus: 0 },
+        { to: 100, bonus: -20 },
+      ],
+    });
+  });
+
+  it('is nothing without a usable ranged weapon', () => {
+    expect(weaponRanges([{ type: 'melee', meleeRange: 5 }])).toBeNull();
+    expect(weaponRanges([{ ...bow, broken: true }])).toBeNull();
+    expect(weaponRanges([{ type: 'ranged', ranges: [] }])).toBeNull();
   });
 });

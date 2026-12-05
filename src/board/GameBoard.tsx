@@ -39,7 +39,14 @@ export type BoardToken = {
 };
 type Token = BoardToken;
 /** A circle around the selected token, with its label on it. */
-export type BoardRange = { radius: number; label: string };
+export type BoardRange = {
+  radius: number;
+  label: string;
+  /** Its own color; otherwise the one of its place in the list. */
+  color?: string;
+  /** A range of the weapon: a solid circle, with its label on the lower half so it keeps clear of the paces. */
+  weapon?: boolean;
+};
 
 /** A movement drawn on the board: an arrow to where it goes while `pending`, the trail it left once done. */
 export type BoardPath = {
@@ -398,13 +405,15 @@ export function GameBoard({
       ctx.font = `600 ${12 / scale}px system-ui`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ranges.forEach(({ radius, label }, index) => {
+      const placed = { pace: 0, weapon: 0 };
+      ranges.forEach(({ radius, label, color: own, weapon }, index) => {
         // From the edge of the token, as every distance on the board: the circle is where its front gets.
         const pixels = tokenRadius + radius * pixelsPerFoot;
-        const color = rangeColors[index % rangeColors.length];
+        const color = own ?? rangeColors[index % rangeColors.length];
+        const place = weapon ? placed.weapon++ : placed.pace++;
         ctx.globalAlpha = 0.85;
         ctx.strokeStyle = color;
-        ctx.setLineDash([6 / scale, 5 / scale]);
+        ctx.setLineDash(weapon ? [] : [6 / scale, 5 / scale]);
         ctx.beginPath();
         ctx.arc(sourceX, sourceY, pixels, 0, Math.PI * 2);
         ctx.stroke();
@@ -412,7 +421,26 @@ export function GameBoard({
         // A circle too small on screen keeps no label: it would cover the token. Zooming in shows it.
         if (pixels * scale < 34) return;
         // The labels go round the circles so the ones of close paces do not pile up.
-        const angle = -Math.PI / 2 + index * 0.8;
+        let angle = (weapon ? Math.PI / 2 : -Math.PI / 2) + place * 0.8;
+        if (weapon) {
+          // The circle of a weapon is often larger than the view: its label goes to the nearest point of it in sight.
+          const margin = 44 / scale;
+          const inSight = (candidate: number) => {
+            const pointX = sourceX + Math.cos(candidate) * pixels;
+            const pointY = sourceY + Math.sin(candidate) * pixels;
+            return (
+              pointX >= Math.max(0, topLeft.x * pixelsPerFoot) + margin &&
+              pointX <= Math.min(mapWidth, bottomRight.x * pixelsPerFoot) - margin &&
+              pointY >= Math.max(0, topLeft.y * pixelsPerFoot) + margin &&
+              pointY <= Math.min(mapHeight, bottomRight.y * pixelsPerFoot) - margin
+            );
+          };
+          const step = Math.PI / 18;
+          const turns = Array.from({ length: 36 }, (_, turn) => (turn % 2 === 0 ? 1 : -1) * Math.ceil(turn / 2) * step);
+          const visible = turns.map((turn) => angle + turn).find(inSight);
+          if (visible === undefined) return;
+          angle = visible;
+        }
         const labelX = sourceX + Math.cos(angle) * pixels;
         const labelY = sourceY + Math.sin(angle) * pixels;
         const width = ctx.measureText(label).width + 10 / scale;

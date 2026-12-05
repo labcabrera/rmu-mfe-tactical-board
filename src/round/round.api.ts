@@ -8,7 +8,14 @@ import {
   type Npc,
 } from '@labcabrera-rmu/rmu-react-shared-lib';
 import type { BoardActor } from '../api/board.dto';
-import { engagementRange, type ActorProfile, type RoundAction, type RoundActor, type RoundAttack } from './round';
+import {
+  engagementRange,
+  weaponRanges,
+  type ActorProfile,
+  type RoundAction,
+  type RoundActor,
+  type RoundAttack,
+} from './round';
 
 const apiTacticalUrl = process.env.RMU_API_TACTICAL_URI;
 
@@ -48,6 +55,7 @@ export async function fetchRoundActors(gameId: string, round: number, auth: Auth
     apLedger: actorRound.apLedger,
     bmr: actorRound.movement?.bmr,
     engagementRange: engagementRange(actorRound.attacks ?? []),
+    weaponRanges: weaponRanges(actorRound.attacks ?? []),
   }));
 }
 

@@ -32,10 +32,19 @@ export type RoundActor = {
   bmr?: number;
   /** How far its melee attacks reach, in feet; null for an actor with a ranged weapon, or out of the fight. */
   engagementRange?: number | null;
+  /** How far its ranged weapon shoots, band by band; null without one. */
+  weaponRanges?: WeaponRanges | null;
 };
 
 /** An attack of the actor round, as far as its reach goes. */
-export type RoundAttack = { type: string; meleeRange?: number | null; broken?: boolean };
+export type RoundAttack = {
+  type: string;
+  attackName?: string;
+  meleeRange?: number | null;
+  broken?: boolean;
+  /** Bands of a ranged attack, in feet, each with its modifier to the attack. */
+  ranges?: { from: number; to: number; bonus: number }[];
+};
 
 /** Reach of a melee attack whose own is not known (NPCs, older actor rounds): one square. */
 export const defaultEngagementRange = 5;
@@ -50,6 +59,23 @@ export function engagementRange(attacks: RoundAttack[]): number | null {
   const melee = usable.filter((attack) => attack.type === 'melee');
   if (melee.length === 0) return null;
   return Math.max(...melee.map((attack) => attack.meleeRange || defaultEngagementRange));
+}
+
+/** The bands of a ranged weapon, nearest first: up to how many feet each one goes and what it adds to the attack. */
+export type WeaponRanges = { name: string; bands: { to: number; bonus: number }[] };
+
+/**
+ * The range bands of the ranged weapon of an actor: of its first usable ranged attack that has any. A melee weapon that
+ * can also be thrown is not a ranged attack here.
+ */
+export function weaponRanges(attacks: RoundAttack[]): WeaponRanges | null {
+  const attack = attacks.find((each) => each.type === 'ranged' && !each.broken && (each.ranges?.length ?? 0) > 0);
+  if (!attack) return null;
+  const bands = (attack.ranges ?? [])
+    .filter((range) => range.to > 0)
+    .map(({ to, bonus }) => ({ to, bonus }))
+    .sort((a, b) => a.to - b.to);
+  return bands.length > 0 ? { name: attack.attackName ?? '', bands } : null;
 }
 
 export type ActorProfile =
