@@ -7,12 +7,12 @@ Let users open a demo game and select its characters on an interactive board.
 
 ### Requirement: Access to the demo game
 
-The prototype SHALL open the demo game as a standalone application without asking for credentials.
+The development server SHALL serve the demo game as a standalone prototype, with simulated data and without asking for credentials. The prototype SHALL NOT be part of the production bundle.
 
 #### Scenario: Open the application directly
 
-- **WHEN** the user opens the application
-- **THEN** the board and round panel are available from the initial screen.
+- **WHEN** the user opens the address of the development server
+- **THEN** the board and round panel of the demo game are available from the initial screen.
 
 ### Requirement: Load the character list
 

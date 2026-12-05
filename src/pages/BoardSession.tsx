@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { Box, Button, ButtonBase, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
 import { apiErrorCode, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
-import { GameBoard, type BoardToken } from '../board/GameBoard';
+import { GameBoard, type BoardPath, type BoardToken } from '../board/GameBoard';
 import {
   isSceneryKind,
   type BoardSelection,
@@ -16,6 +16,9 @@ import {
 import { actorColors } from '../board/deployment';
 import { clampToBoard, type BoardDimensions, type Point } from '../board/geometry';
 import { useBoardText } from '../i18n';
+import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
+import { movementEntries } from '../movement/movement';
+import { fetchBaseMovementRates, fetchMovementActions, type MovementAction } from '../movement/tactical.api';
 
 interface Props {
   game: BoardGame;
@@ -25,6 +28,8 @@ interface Props {
   onBack(): void;
   onRefresh(silent: boolean): void;
   onSaved(board: Board): void;
+  /** The board changed without leaving the page: a movement was set, placed or taken back. */
+  onBoard(board: Board): void;
   onConflict(): void;
 }
 
@@ -52,7 +57,9 @@ function parseDimensions(text: Record<(typeof dimensionFields)[number], string>)
   const height = Number(text.height);
   const grid = Number(text.grid);
   const valid = [width, height, grid].every((value) => Number.isFinite(value) && value > 0);
-  return valid && grid <= width && grid <= height && width <= 2000 && height <= 2000 ? { width, height, grid } : undefined;
+  return valid && grid <= width && grid <= height && width <= 6000 && height <= 6000
+    ? { width, height, grid }
+    : undefined;
 }
 
 /** Fills the window below the header of the shell, whatever its height is. */
@@ -68,8 +75,10 @@ function useRemainingHeight() {
   return { ref, height: `calc(100dvh - ${Math.max(0, Math.round(top))}px)` };
 }
 
-const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved, onConflict }: Props) => {
+const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved, onBoard, onConflict }: Props) => {
   const auth = useAuth();
+  const authRef = useRef(auth);
+  authRef.current = auth;
   const notify = useNotify();
   const t = useBoardText();
   const { ref, height } = useRemainingHeight();
@@ -87,6 +96,41 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [placing, setPlacing] = useState<SceneryKind | null>(null);
   const [placingToken, setPlacingToken] = useState<string | null>(null);
   const nextSceneryId = useRef(0);
+  // Movement (workspace spec 106): the actions of the round in Tactical and the click the panel is waiting for.
+  const [actions, setActions] = useState<MovementAction[] | null>(null);
+  const [rates, setRates] = useState<Map<string, number>>(() => new Map());
+  const [pick, setPick] = useState<PickRequest | null>(null);
+
+  // The stored board is the layout shown, unless it is being edited: a movement or another session changed it.
+  useEffect(() => {
+    if (editing) return;
+    setLayout(layoutOf(board));
+    setDimensionText({
+      width: String(board.dimensions.width),
+      height: String(board.dimensions.height),
+      grid: String(board.dimensions.grid),
+    });
+    // Leaving the editor is handled by save and cancel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board]);
+
+  const reloadActions = useCallback(async () => {
+    try {
+      const [loaded, bmr] = await Promise.all([
+        fetchMovementActions(game.id, game.round, authRef.current),
+        fetchBaseMovementRates(game.id, game.round, authRef.current).catch(() => new Map<string, number>()),
+      ]);
+      setActions(loaded);
+      setRates(bmr);
+    } catch (error) {
+      // The board still shows the layout without them.
+      console.error('[tactical-board] The movements of the round could not be loaded', error);
+    }
+  }, [game.id, game.round]);
+
+  useEffect(() => {
+    void reloadActions();
+  }, [reloadActions, game.phase, board.version]);
 
   // What another session saved shows up when the window gets the focus back; never over unsaved edits.
   useEffect(() => {
@@ -114,17 +158,36 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   );
   const unplaced = game.actors.filter((actor) => !layout.positions[actor.id]);
   const selectedActor = selection?.type === 'character' ? actorsById.get(selection.id) : undefined;
-  const selectedScenery = selection?.type === 'scenery' ? layout.scenery.find(({ id }) => id === selection.id) : undefined;
+  const selectedScenery =
+    selection?.type === 'scenery' ? layout.scenery.find(({ id }) => id === selection.id) : undefined;
   const dimensions = parseDimensions(dimensionText);
+  const canAct = game.access !== 'read' && game.status !== 'finished';
+  const entries = useMemo(() => movementEntries(actions ?? [], board.movements ?? []), [actions, board.movements]);
+  const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
+  const paths = useMemo<BoardPath[]>(() => {
+    // A movement whose action is gone from the round (deleted in the combat dashboard) is not drawn.
+    const known = actions && new Set(actions.map((action) => action.id));
+    return (board.movements ?? [])
+      .filter((movement) => movement.round === game.round && (!known || known.has(movement.actionId)))
+      .map((movement) => ({
+        id: movement.actionId,
+        from: movement.from,
+        to: movement.to ?? movement.destination,
+        pending: !movement.to,
+        color: colors.get(movement.actorId),
+      }));
+  }, [actions, board.movements, game.round, colors]);
 
   function select(next: BoardSelection | null) {
     setSelection(next);
     setPlacing(null);
     setPlacingToken(null);
+    setPick(null);
   }
 
   function selectActor(id: string) {
     setSelection({ type: 'character', id });
+    setPick(null);
   }
 
   function placeScenery(kind: SceneryKind, position: Point) {
@@ -238,10 +301,15 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
         auth
       );
       notify.success(t('board-saved'));
+      select(null);
+      setEditing(false);
       onSaved(saved);
     } catch (error) {
-      if (apiErrorCode(error) === 'version-conflict') onConflict();
-      else notify.error(error);
+      if (apiErrorCode(error) === 'version-conflict') {
+        select(null);
+        setEditing(false);
+        onConflict();
+      } else notify.error(error);
     } finally {
       setSaving(false);
     }
@@ -325,7 +393,13 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
         ) : (
           <>
             {canEdit && (
-              <Button variant="contained" onClick={() => setEditing(true)}>
+              <Button
+                variant="contained"
+                onClick={() => {
+                  select(null);
+                  setEditing(true);
+                }}
+              >
                 {t('board-edit')}
               </Button>
             )}
@@ -366,6 +440,13 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             board={layout.dimensions}
             tokens={tokens}
             scenery={layout.scenery}
+            paths={editing ? undefined : paths}
+            movementRange={editing ? undefined : pick?.range}
+            pickingDestination={!editing && !!pick}
+            onDestination={(point) => {
+              pick?.onPoint(point);
+              setPick(null);
+            }}
             editor={
               editing
                 ? {
@@ -404,7 +485,9 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   ? t('board-hint-place-scenery')
                   : editing
                     ? t('board-hint-edit')
-                    : t('board-hint-view', { grid: layout.dimensions.grid })}
+                    : pick
+                      ? pick.hint
+                      : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
         </Box>
@@ -506,24 +589,59 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               </Paper>
             </>
           ) : (
-            <Paper component="section" variant="outlined" aria-labelledby="board-actors" sx={{ p: 2 }}>
-              <Typography id="board-actors" component="h2" sx={{ fontWeight: 700 }}>
-                {t('board-actors')}
-              </Typography>
-              {tokens.length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {t('board-actors-none')}
-                </Typography>
-              ) : (
-                <Stack component="ul" spacing={0.25} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
-                  {game.actors
-                    .filter((actor) => layout.positions[actor.id])
-                    .map((actor) =>
-                      actorButton(actor, selectedActor?.id === actor.id, () => selectActor(actor.id))
-                    )}
-                </Stack>
+            <>
+              {selectedActor && (
+                <MovementPanel
+                  key={selectedActor.id}
+                  game={game}
+                  board={board}
+                  actor={selectedActor}
+                  position={layout.positions[selectedActor.id]}
+                  entries={entries.filter((entry) => entry.action.actorId === selectedActor.id)}
+                  bmr={rates.get(selectedActor.id)}
+                  canAct={canAct}
+                  picking={!!pick}
+                  onPick={setPick}
+                  onBoard={onBoard}
+                  onActionsChanged={reloadActions}
+                  onOpenDashboard={onBack}
+                />
               )}
-            </Paper>
+              {toPlace.length > 0 && (
+                <Paper component="section" variant="outlined" aria-labelledby="board-to-place" sx={{ p: 2 }}>
+                  <Typography id="board-to-place" component="h2" sx={{ fontWeight: 700 }}>
+                    {t('board-to-place', { count: toPlace.length })}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    {t('board-to-place-help')}
+                  </Typography>
+                  <Stack component="ul" spacing={0.25} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
+                    {[...new Set(toPlace.map((entry) => entry.action.actorId))].map((actorId) => {
+                      const actor = actorsById.get(actorId);
+                      return actor
+                        ? actorButton(actor, selectedActor?.id === actorId, () => selectActor(actorId))
+                        : null;
+                    })}
+                  </Stack>
+                </Paper>
+              )}
+              <Paper component="section" variant="outlined" aria-labelledby="board-actors" sx={{ p: 2 }}>
+                <Typography id="board-actors" component="h2" sx={{ fontWeight: 700 }}>
+                  {t('board-actors')}
+                </Typography>
+                {tokens.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    {t('board-actors-none')}
+                  </Typography>
+                ) : (
+                  <Stack component="ul" spacing={0.25} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
+                    {game.actors
+                      .filter((actor) => layout.positions[actor.id])
+                      .map((actor) => actorButton(actor, selectedActor?.id === actor.id, () => selectActor(actor.id)))}
+                  </Stack>
+                )}
+              </Paper>
+            </>
           )}
         </Stack>
       </Box>

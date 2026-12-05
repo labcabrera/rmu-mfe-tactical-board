@@ -120,7 +120,7 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
   const paceId = draft?.paceId ?? (pending ? movement.declaration.paceId : undefined);
   const activePace = selected?.character.paces.find(({ id }) => id === paceId);
   const requestedDistance = selected && destination ? distanceBetween(selected.position, destination) : undefined;
-  const exceedsRange = activePace && requestedDistance !== undefined && requestedDistance > activePace.metersPerPhase;
+  const exceedsRange = activePace && requestedDistance !== undefined && requestedDistance > activePace.feetPerPhase;
   const isExecuting = executingId !== null;
 
   const panelOpen = editing ? editorPanelOpen : sidebarOpen;
@@ -316,7 +316,7 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
             } : undefined}
             selectedId={editing ? editorCharacter?.id ?? null : selectedId}
             destination={editing ? undefined : destination}
-            movementRange={editing ? undefined : activePace?.metersPerPhase}
+            movementRange={editing ? undefined : activePace?.feetPerPhase}
             pickingDestination={!editing && (draft?.picking ?? false)}
             onSelect={selectCharacter}
             onDestination={(point) => setDraft((current) => current && { ...current, destination: point })}
@@ -330,7 +330,7 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
                 ? (placing ? `Click the board to place a ${sceneryCatalog[placing].label.toLowerCase()}.` : 'Drag scenery or tokens to move them. Drag empty ground to pan.')
                 : tokens.length === 0 ? 'This game has no characters.'
                 : draft?.picking ? 'Click the board or use its arrow keys to choose a destination.'
-                : `${board.grid} m grid · Drag to pan`}
+                : `${board.grid}′ grid · Drag to pan`}
             </Typography>
           </Box>
         </Box>
@@ -436,7 +436,7 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
                     <Typography variant="body2" color="text.secondary">{selected.character.name}</Typography>
                     <Stack direction="row" sx={{ gap: 0.65, flexWrap: 'wrap' }}>
                       {selected.character.paces.map((pace) => (
-                        <Chip key={pace.id} size="small" variant="outlined" label={`${pace.label} · ${pace.metersPerPhase} m/phase`} />
+                        <Chip key={pace.id} size="small" variant="outlined" label={`${pace.label} · ${pace.feetPerPhase}′/phase`} />
                       ))}
                     </Stack>
 
@@ -448,7 +448,7 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
                             setDraft((current) => current && { ...current, paceId });
                           }}>
                           {selected.character.paces.map((pace) => (
-                            <MenuItem key={pace.id} value={pace.id}>{pace.label} · {pace.metersPerPhase} m/phase</MenuItem>
+                            <MenuItem key={pace.id} value={pace.id}>{pace.label} · {pace.feetPerPhase}′/phase</MenuItem>
                           ))}
                         </TextField>
                         <Typography variant="body2" color="text.secondary" role="status">
@@ -493,7 +493,7 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
                     )}
                     {exceedsRange && (
                       <Typography variant="body2" color="text.secondary">
-                        The character will move up to {activePace.metersPerPhase} m toward this destination.
+                        The character will move up to {activePace.feetPerPhase}′ toward this destination.
                       </Typography>
                     )}
                   </Stack>

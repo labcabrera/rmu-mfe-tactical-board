@@ -14,6 +14,39 @@ const __dirname = path.dirname(__filename);
 
 const deps = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')).dependencies;
 
+// The movement form of rmu-mfe-tactical (workspace spec 106, decision 7), located at runtime like the shell locates
+// its remotes: from RMU_MFE_TACTICAL_PUBLIC_PATH of the configuration in effect. Inside the shell the container is
+// usually loaded already, and it is used as it is.
+const tacticalRemote = `promise new Promise((resolve, reject) => {
+    const wrap = (container) => ({
+      get: (request) => container.get(request),
+      init: (scope) => {
+        try {
+          return container.init(scope);
+        } catch (e) {
+          // Already initialized.
+        }
+      },
+    });
+    if (window.tactical) {
+      resolve(wrap(window.tactical));
+      return;
+    }
+    const base = (window.__RMU_CONFIG__ || {}).RMU_MFE_TACTICAL_PUBLIC_PATH;
+    if (!base) {
+      reject(new Error('RMU_MFE_TACTICAL_PUBLIC_PATH is not configured'));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = base + 'tactical-app.js';
+    script.onload = () => {
+      if (window.tactical) resolve(wrap(window.tactical));
+      else reject(new Error('Remote tactical did not register its container (' + script.src + ')'));
+    };
+    script.onerror = () => reject(new Error('Remote tactical is not available at ' + script.src));
+    document.head.appendChild(script);
+  })`;
+
 interface Configuration extends WebpackConfiguration {
   devServer?: WebpackDevServerConfiguration;
 }
@@ -142,6 +175,9 @@ export default (_env: unknown, argv: { mode?: string }): Configuration => {
         filename: 'tactical-board-app.js',
         exposes: {
           './TacticalBoardApp': './src/App.tsx',
+        },
+        remotes: {
+          tactical: tacticalRemote,
         },
         shared: {
           react: { singleton: true, requiredVersion: deps.react },

@@ -1,10 +1,10 @@
 export type Point = { x: number; y: number };
 
-/** Size of the board and of its grid, in meters. */
+/** Size of the board and of its grid, in feet. */
 export type BoardDimensions = { width: number; height: number; grid: number };
 
-/** The board the API proposes for a game that has none yet (workspace spec 104). */
-export const defaultDimensions: BoardDimensions = { width: 160, height: 112, grid: 2 };
+/** The board the API proposes for a game that has none yet (workspace specs 104 and 106). */
+export const defaultDimensions: BoardDimensions = { width: 500, height: 350, grid: 5 };
 
 export function distanceBetween(origin: Point, destination: Point) {
   return Math.hypot(destination.x - origin.x, destination.y - origin.y);

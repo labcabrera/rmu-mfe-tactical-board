@@ -1,9 +1,9 @@
-import { pixelsPerMeter } from '../src/board/boardDrawing';
+import { pixelsPerFoot } from '../src/board/boardDrawing';
 import type { Scenery } from '../src/board/boardScenery';
 import { gatehouseOrigin, type Point } from './game';
 
 function atGatehouse(x: number, y: number): Point {
-  return { x: gatehouseOrigin.x + x / pixelsPerMeter, y: gatehouseOrigin.y + y / pixelsPerMeter };
+  return { x: gatehouseOrigin.x + x / pixelsPerFoot, y: gatehouseOrigin.y + y / pixelsPerFoot };
 }
 
 export function createDemoScenery(): Scenery[] {

@@ -1,4 +1,4 @@
-import { pixelsPerMeter } from './boardDrawing';
+import { pixelsPerFoot } from './boardDrawing';
 import type { Point } from './geometry';
 import { sceneryCatalog, type SceneryModel } from './sceneryModels';
 
@@ -19,8 +19,8 @@ export function isSceneryKind(value: string): value is SceneryKind {
 
 export function hitsScenery(item: Scenery, point: Point) {
   const angle = -item.rotation * Math.PI / 180;
-  const dx = (point.x - item.position.x) * pixelsPerMeter / item.scale;
-  const dy = (point.y - item.position.y) * pixelsPerMeter / item.scale;
+  const dx = (point.x - item.position.x) * pixelsPerFoot / item.scale;
+  const dy = (point.y - item.position.y) * pixelsPerFoot / item.scale;
   const x = dx * Math.cos(angle) - dy * Math.sin(angle);
   const y = dx * Math.sin(angle) + dy * Math.cos(angle);
   const { width, height, hit }: SceneryModel = sceneryCatalog[item.kind];
@@ -33,7 +33,7 @@ export function hitsScenery(item: Scenery, point: Point) {
 export function drawScenery(ctx: CanvasRenderingContext2D, item: Scenery, selected: boolean, viewportScale: number) {
   const { width, height } = sceneryCatalog[item.kind];
   ctx.save();
-  ctx.translate(item.position.x * pixelsPerMeter, item.position.y * pixelsPerMeter);
+  ctx.translate(item.position.x * pixelsPerFoot, item.position.y * pixelsPerFoot);
   ctx.rotate(item.rotation * Math.PI / 180);
   ctx.scale(item.scale, item.scale);
   drawSceneryShape(ctx, item.kind);

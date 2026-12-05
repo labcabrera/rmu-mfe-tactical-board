@@ -6,8 +6,8 @@ import { clampToBoard } from './geometry';
 export const sideColors = ['#3d6fa8', '#a8483d', '#4f8a4a', '#8a5aa8', '#a8843d', '#3d8f96'];
 
 const neutralColor = '#5d5a4c';
-/** Meters from the center of the board to the front line of a side. */
-const frontDistance = 12;
+/** Feet from the center of the board to the front line of a side. */
+const frontDistance = 40;
 const lineSize = 5;
 
 /**
@@ -55,7 +55,7 @@ function firstFreeCell(taken: ReadonlySet<string>, board: BoardDimensions): Poin
 export function deployActors(actors: BoardActor[], sides: GameSide[], board: BoardDimensions): ActorPosition[] {
   const groups = groupBySide(actors, sides);
   const center: Point = { x: board.width / 2, y: board.height / 2 };
-  const spacing = Math.max(board.grid, 3);
+  const spacing = Math.max(board.grid, 10);
   const positions: ActorPosition[] = [];
   const taken = new Set<string>();
 

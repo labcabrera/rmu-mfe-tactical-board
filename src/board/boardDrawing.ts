@@ -1,6 +1,7 @@
 import type { BoardDimensions, Point } from './geometry';
 
-export const pixelsPerMeter = 25;
+/** Board units are feet, the unit of the rules (workspace spec 106): a 5' square is 38 px at scale 1. */
+export const pixelsPerFoot = 7.62;
 
 export function drawTerrain(
   ctx: CanvasRenderingContext2D,
@@ -8,12 +9,12 @@ export function drawTerrain(
   bottomRight: Point,
   board: BoardDimensions
 ) {
-  const mapWidth = board.width * pixelsPerMeter;
-  const mapHeight = board.height * pixelsPerMeter;
-  const left = Math.max(0, topLeft.x * pixelsPerMeter);
-  const top = Math.max(0, topLeft.y * pixelsPerMeter);
-  const right = Math.min(mapWidth, bottomRight.x * pixelsPerMeter);
-  const bottom = Math.min(mapHeight, bottomRight.y * pixelsPerMeter);
+  const mapWidth = board.width * pixelsPerFoot;
+  const mapHeight = board.height * pixelsPerFoot;
+  const left = Math.max(0, topLeft.x * pixelsPerFoot);
+  const top = Math.max(0, topLeft.y * pixelsPerFoot);
+  const right = Math.min(mapWidth, bottomRight.x * pixelsPerFoot);
+  const bottom = Math.min(mapHeight, bottomRight.y * pixelsPerFoot);
   ctx.save();
   ctx.beginPath();
   ctx.rect(left, top, right - left, bottom - top);
@@ -39,7 +40,7 @@ export function drawTerrain(
     }
   }
 
-  const grid = board.grid * pixelsPerMeter;
+  const grid = board.grid * pixelsPerFoot;
   ctx.beginPath();
   for (let x = Math.ceil(left / grid) * grid; x <= right; x += grid) {
     ctx.moveTo(x, top);

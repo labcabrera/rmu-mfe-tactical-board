@@ -24,6 +24,19 @@ export type BoardGame = {
 
 export type ActorPosition = { actorId: string; position: Point };
 
+/**
+ * Where a movement action of Tactical goes (workspace spec 106): from where its actor was to `destination`; `to` is
+ * where it ended once resolved, null until then.
+ */
+export type BoardMovement = {
+  actionId: string;
+  actorId: string;
+  round: number;
+  from: Point;
+  destination: Point;
+  to: Point | null;
+};
+
 /** `version` 0: the game has no board yet and the layout is the one the API proposes. */
 export type Board = {
   gameId: string;
@@ -31,6 +44,7 @@ export type Board = {
   dimensions: BoardDimensions;
   actorPositions: ActorPosition[];
   scenery: StoredScenery[];
+  movements?: BoardMovement[];
 };
 
 export type BoardResponse = { game: BoardGame; board: Board };
