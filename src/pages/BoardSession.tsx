@@ -17,7 +17,16 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { apiErrorCode, assetCandidates, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
+import {
+  apiErrorCode,
+  assetCandidates,
+  combatActionInfo,
+  gameNoticesText,
+  useGameEvents,
+  useNotify,
+  worstLiveStatus,
+  type GameNotice,
+} from '@labcabrera-rmu/rmu-react-shared-lib';
 import ActionBar from '../actions/ActionBar';
 import { actionBar, needsTarget, type BarButton } from '../actions/action-bar';
 import { updateBoard } from '../api/board.api';
@@ -36,6 +45,7 @@ import { clampToBoard, facingTowards, type BoardDimensions, type Point } from '.
 import RemoteBoardCombat from '../combat/RemoteBoardCombat';
 import { actorAt, attackLines, distancesFrom, isActionClosed, isAttack } from '../combat/combat';
 import { useBoardText } from '../i18n';
+import { boardEventsUrl, gameEventsUrl, reloadFor, useMemberNames } from '../live/live-updates';
 import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
 import {
   placeBoardMovement,
@@ -277,6 +287,49 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [editing, onRefresh, reloadActions]);
+
+  // Workspace spec 111: what other users do arrives by itself, through one stream of the game and one of its board.
+  // A notice carries no data: the board reads again what it touches and tells who did what. While the layout is being
+  // edited nothing is read again, so the edits are not lost; saving then meets the usual version check.
+  const memberName = useMemberNames(game.id);
+  const [heard, setHeard] = useState<GameNotice[]>([]);
+  const live = useRef({ editing, memberName, actors: game.actors });
+  live.current = { editing, memberName, actors: game.actors };
+  const onNotices = useCallback(
+    (notices: GameNotice[]) => {
+      const known = live.current;
+      const reload = reloadFor(notices);
+      if (!known.editing) {
+        if (reload.board || reload.game) onRefresh(true);
+        if (reload.round || reload.game) {
+          void reloadActions();
+          setCombatToken((token) => token + 1);
+          setHeard(notices);
+        }
+      }
+      notify.info(
+        gameNoticesText(
+          notices,
+          {
+            user: known.memberName,
+            actor: (actorId) => known.actors.find((actor) => actor.id === actorId)?.name,
+            action: (actionType) => commonText(combatActionInfo(actionType).labelKey),
+          },
+          commonText
+        )
+      );
+    },
+    [onRefresh, reloadActions, notify, commonText]
+  );
+  const resync = useCallback(() => {
+    if (live.current.editing) return;
+    onRefresh(true);
+    void reloadActions();
+    setCombatToken((token) => token + 1);
+  }, [onRefresh, reloadActions]);
+  const gameLive = useGameEvents(gameEventsUrl(game.id), { onNotices, onResync: resync, onGone: onBack });
+  const boardLive = useGameEvents(boardEventsUrl(game.id), { onNotices, onResync: resync });
+  const liveStatus = worstLiveStatus(gameLive, boardLive);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
   const healthByActor = useMemo(
@@ -1291,6 +1344,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             void reloadActions();
           }}
           refreshToken={combatToken}
+          liveStatus={liveStatus}
+          heard={heard}
           onFailed={() => setCombatUnavailable(true)}
         />
       )}
