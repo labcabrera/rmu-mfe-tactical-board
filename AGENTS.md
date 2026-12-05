@@ -1,15 +1,18 @@
-# RMU UX Prototype
+# RMU Tactical Board
 
-This repository contains a web interface prototype for a Rolemaster-based miniatures game. Its goal is to explore how players discover, configure, and resolve actions from the board in a complex game system.
+This repository holds the visual board of a tactical game of RMU Engine, a Rolemaster-based system. It has two parts:
 
-## Prototype Scope
+- **The remote** (`src/`): a Module Federation remote (`tacticalBoard`) mounted by the RMU shell under `/tactical-board/games/:gameId`. It loads and saves the layout of a real game through `rmu-api-tactical-board` (workspace specs 104 and 105, in the `specs/` folder of the workspace).
+- **The prototype** (`prototype/`): a standalone demo with simulated data, served only by the dev server. Its goal is to explore how players discover, configure, and resolve actions from the board.
 
-- Render the board on an interactive canvas. Miniatures are circular tokens with images that players can select and move.
-- Explore how action menus work with the board. Show actions relevant to the selected miniature and the game state, and guide players when an action requires targets, parameters, or multiple steps.
-- When designing a flow, consider how players select board elements from the menu, what information they need to confirm an action, and how the interface shows the result or an error.
-- Consult the available game API contracts before assuming which actions exist or how they resolve. Keep rule resolution in the APIs. Use simulated data when needed to test an interaction and document assumptions that affect the flow.
+## Working in this repository
+
+- It follows the template of the other RMU micro-frontends (`rmu-mfe-tactical` is the reference): pnpm 10, `make link-shared-lib` before starting or building, runtime configuration through `public/env-config.template.js`, and the shared `eslint.config.mjs` (keep it identical to the other MFEs).
+- `pnpm exec eslint src` must report 0 errors. Visible text of the remote goes through `t()` (`useBoardText`), with keys in `rmu-mfe-assets/locales/tactical-board_{en,es}.json`. The prototype's own panel is outside `src/` and keeps literal English text.
+- `src/board/` is shared by the remote and the prototype: keep it free of demo data and of API calls.
+- Keep rule resolution in the APIs. Consult the API contracts before assuming which actions exist or how they resolve. In the prototype, use simulated data when needed to test an interaction and document assumptions that affect the flow.
 - Record interface and technology decisions in the OpenSpec proposal that needs them.
-- Use English for project documentation, specifications, code identifiers, comments, and user-facing text.
+- Use English for project documentation, specifications, code identifiers and comments.
 
 ## OpenSpec Workflow
 

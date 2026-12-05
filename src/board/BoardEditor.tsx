@@ -1,5 +1,6 @@
 import { Box, Button, ButtonBase, Paper, Slider, Stack, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
+import { useBoardText } from '../i18n';
 import { drawSceneryShape, sceneryCatalog, sceneryDragType, type Scenery, type SceneryKind } from './boardScenery';
 import { sceneryCategories, type SceneryCategory } from './sceneryModels';
 
@@ -34,9 +35,12 @@ interface Props {
 }
 
 export function BoardEditor({ placing, selectedScenery, selectedCharacter, onChoose, onTransform, onDelete }: Props) {
+  const t = useBoardText();
   const [category, setCategory] = useState<SceneryCategory>('Buildings');
+  const sceneryName = (kind: SceneryKind) => t(`board-scenery-${kind}`);
+  const categoryName = (entry: SceneryCategory) => t(`board-scenery-category-${entry.toLowerCase()}`);
   const models = kinds.filter((kind) => sceneryCatalog[kind].category === category);
-  const selectionName = selectedScenery ? sceneryCatalog[selectedScenery.kind].label : selectedCharacter;
+  const selectionName = selectedScenery ? sceneryName(selectedScenery.kind) : selectedCharacter;
 
   function chooseCategory(next: SceneryCategory) {
     setCategory(next);
@@ -46,22 +50,22 @@ export function BoardEditor({ placing, selectedScenery, selectedCharacter, onCho
   return (
     <>
       <Paper component="section" variant="outlined" aria-labelledby="palette-heading" sx={{ p: 2 }}>
-        <Typography id="palette-heading" component="h2" sx={{ fontWeight: 750 }}>Scenery palette</Typography>
+        <Typography id="palette-heading" component="h2" sx={{ fontWeight: 750 }}>{t('board-palette')}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
-          Drag an item onto the board, or choose one and tap the map.
+          {t('board-palette-help')}
         </Typography>
-        <Box role="group" aria-label="Scenery categories" sx={{
+        <Box role="group" aria-label={t('board-scenery-categories')} sx={{
           display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 0.5, mb: 1.25,
         }}>
           {sceneryCategories.map((entry) => (
             <Button key={entry} size="small" variant={category === entry ? 'contained' : 'outlined'}
               aria-pressed={category === entry} aria-controls="scenery-models" onClick={() => chooseCategory(entry)}
               sx={{ minWidth: 0, minHeight: 36, px: 0.5 }}>
-              {entry}
+              {categoryName(entry)}
             </Button>
           ))}
         </Box>
-        <Box id="scenery-models" role="group" aria-label={`${category} models`}
+        <Box id="scenery-models" role="group" aria-label={categoryName(category)}
           sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 0.75 }}>
           {models.map((kind) => (
             <ButtonBase key={kind} draggable aria-pressed={placing === kind}
@@ -78,38 +82,38 @@ export function BoardEditor({ placing, selectedScenery, selectedCharacter, onCho
                 '&:hover, &.Mui-focusVisible': { bgcolor: 'action.hover' },
               }}>
               <SceneryThumbnail kind={kind} />
-              <Typography variant="body2" sx={{ lineHeight: 1.2 }}>{sceneryCatalog[kind].label}</Typography>
+              <Typography variant="body2" sx={{ lineHeight: 1.2 }}>{sceneryName(kind)}</Typography>
             </ButtonBase>
           ))}
         </Box>
-        {placing && <Button onClick={() => onChoose(null)} sx={{ mt: 1 }}>Cancel placement</Button>}
+        {placing && <Button onClick={() => onChoose(null)} sx={{ mt: 1 }}>{t('board-cancel-placement')}</Button>}
       </Paper>
 
       <Paper component="section" variant="outlined" aria-labelledby="editor-selection" sx={{ p: 2, order: selectionName ? -1 : 0 }}>
         <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
           <Typography id="editor-selection" component="h2" sx={{ fontWeight: 750 }}>
-            {selectionName ?? 'Selection'}
+            {selectionName ?? t('board-selection')}
           </Typography>
           {selectionName && (
             <Button size="small" color="error" variant="outlined" aria-keyshortcuts="Delete" onClick={onDelete}>
-              Delete from board
+              {t('board-delete-selection')}
             </Button>
           )}
         </Stack>
         {selectedScenery ? (
           <Stack spacing={0.75} sx={{ mt: 1 }}>
-            <Typography id="scenery-scale-label" variant="body2">Size · {Math.round(selectedScenery.scale * 100)}%</Typography>
+            <Typography id="scenery-scale-label" variant="body2">{t('board-scenery-size', { value: Math.round(selectedScenery.scale * 100) })}</Typography>
             <Slider min={25} max={400} step={1} value={Math.round(selectedScenery.scale * 100)}
               aria-labelledby="scenery-scale-label" getAriaValueText={(value) => `${value}%`}
               onChange={(_, value) => { if (typeof value === 'number') onTransform({ scale: value / 100 }); }} />
-            <Typography id="scenery-rotation-label" variant="body2">Rotation · {selectedScenery.rotation}°</Typography>
+            <Typography id="scenery-rotation-label" variant="body2">{t('board-scenery-rotation', { value: selectedScenery.rotation })}</Typography>
             <Slider min={-180} max={180} step={1} value={selectedScenery.rotation}
-              aria-labelledby="scenery-rotation-label" getAriaValueText={(value) => `${value} degrees`}
+              aria-labelledby="scenery-rotation-label" getAriaValueText={(value) => `${value}°`}
               onChange={(_, value) => { if (typeof value === 'number') onTransform({ rotation: value }); }} />
           </Stack>
         ) : (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            {selectedCharacter ? 'Drag the token to reposition it.' : 'Select a prop to adjust its size or rotation.'}
+            {selectedCharacter ? t('board-selection-token-help') : t('board-selection-help')}
           </Typography>
         )}
       </Paper>

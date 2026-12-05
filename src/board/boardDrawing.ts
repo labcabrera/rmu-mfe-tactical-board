@@ -1,10 +1,15 @@
-import { board, type Point } from './game';
+import type { BoardDimensions, Point } from './geometry';
 
 export const pixelsPerMeter = 25;
-export const mapWidth = board.width * pixelsPerMeter;
-export const mapHeight = board.height * pixelsPerMeter;
 
-export function drawTerrain(ctx: CanvasRenderingContext2D, topLeft: Point, bottomRight: Point) {
+export function drawTerrain(
+  ctx: CanvasRenderingContext2D,
+  topLeft: Point,
+  bottomRight: Point,
+  board: BoardDimensions
+) {
+  const mapWidth = board.width * pixelsPerMeter;
+  const mapHeight = board.height * pixelsPerMeter;
   const left = Math.max(0, topLeft.x * pixelsPerMeter);
   const top = Math.max(0, topLeft.y * pixelsPerMeter);
   const right = Math.min(mapWidth, bottomRight.x * pixelsPerMeter);

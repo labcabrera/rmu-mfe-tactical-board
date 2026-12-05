@@ -3,9 +3,10 @@ import {
   MenuItem, Paper, Stack, TextField, Typography,
 } from '@mui/material';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { BoardEditor } from './BoardEditor';
-import { GameBoard } from './GameBoard';
-import { createDemoScenery, sceneryCatalog, type BoardSelection, type Scenery, type SceneryKind } from './boardScenery';
+import { BoardEditor } from '../src/board/BoardEditor';
+import { GameBoard } from '../src/board/GameBoard';
+import { sceneryCatalog, type BoardSelection, type Scenery, type SceneryKind } from '../src/board/boardScenery';
+import { createDemoScenery } from './demoScenery';
 import {
   board, distanceBetween, isOnBoard, phases, type Character, type Declaration,
   type GameClient, type Phase, type Point, type Round,
@@ -301,8 +302,10 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
         <Box component="section" aria-label="Board viewport"
           sx={{ display: 'flex', position: 'relative', minWidth: 0, minHeight: 0 }}>
           <GameBoard
-            tokens={tokens}
-            characters={characters}
+            board={board}
+            tokens={tokens.map(({ character, position }) => ({
+              id: character.id, name: character.name, imageUrl: character.imageUrl, position,
+            }))}
             scenery={scenery}
             editor={editing ? {
               selection: editorSelection,
