@@ -39,6 +39,7 @@ import { placeBoardMovement, removeBoardMovement } from '../movement/board-movem
 import { feet, landingPoint, movementEntries, paceRanges } from '../movement/movement';
 import {
   actionMarkers,
+  health,
   isDown,
   movementMarkers,
   phaseDeclarations,
@@ -112,6 +113,12 @@ const attacksKey = 'rmu.tactical-board.attacks';
 const imagesKey = 'rmu.tactical-board.images';
 const actionMarkersKey = 'rmu.tactical-board.action-markers';
 const movementMarkersKey = 'rmu.tactical-board.movement-markers';
+const healthKey = 'rmu.tactical-board.health';
+const weaponRangesKey = 'rmu.tactical-board.weapon-ranges';
+
+/** Green for a band that helps the shot, pale for a neutral one, from amber to red as it hinders. */
+const bandColor = (bonus: number): string =>
+  bonus > 0 ? '#7ee08a' : bonus === 0 ? '#e6e2c8' : bonus >= -25 ? '#e9bd73' : bonus >= -50 ? '#e59a66' : '#e07a6a';
 const attackColor = '#e5484d';
 
 /** The image of a token: the small thumbnail of a base image, with the image itself in case it is missing. */
@@ -184,6 +191,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [showImages, setShowImages] = useState(() => readFlag(imagesKey, false));
   const [showActionMarkers, setShowActionMarkers] = useState(() => readFlag(actionMarkersKey, true));
   const [showMovementMarkers, setShowMovementMarkers] = useState(() => readFlag(movementMarkersKey, true));
+  const [showHealth, setShowHealth] = useState(() => readFlag(healthKey, true));
+  const [showWeaponRanges, setShowWeaponRanges] = useState(() => readFlag(weaponRangesKey, true));
   const boardRef = useRef(board);
   boardRef.current = board;
 
@@ -250,6 +259,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   }, [editing, onRefresh, reloadActions]);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
+  const healthByActor = useMemo(
+    () => new Map(roundActors.map((actor) => [actor.actorId, health(actor.hp)])),
+    [roundActors]
+  );
   const imagePaths = useMemo(() => new Map(roundActors.map((actor) => [actor.actorId, actor.imageUrl])), [roundActors]);
   const downActors = useMemo(() => new Set(roundActors.filter(isDown).map((actor) => actor.actorId)), [roundActors]);
   // The targets of the open attacks of the selected actor get a ring.
@@ -311,6 +324,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 position,
                 color: colors.get(actor.id),
                 ...(showImages ? tokenImage(imagePaths.get(actor.id)) : {}),
+                health: !editing && showHealth ? healthByActor.get(actor.id) : undefined,
                 action: !editing && showActionMarkers ? markers?.action.get(actor.id) : undefined,
                 movement: !editing && showMovementMarkers ? markers?.movement.get(actor.id) : undefined,
                 turn: !editing && declarations?.get(actor.id) === 'turn',
@@ -332,6 +346,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       showImages,
       imagePaths,
       markers,
+      showHealth,
+      healthByActor,
       showActionMarkers,
       showMovementMarkers,
       downActors,
@@ -348,15 +364,33 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
   // How far the selected actor gets in a phase at each pace: a guide to choose where it goes.
   const selectedBmr = selectedActor ? rates.get(selectedActor.id) : undefined;
-  const ranges = useMemo<BoardRange[] | undefined>(
+  const paceCircles = useMemo<BoardRange[]>(
     () =>
       selectedBmr
         ? paceRanges(selectedBmr).map(({ pace, distance }) => ({
             radius: distance,
             label: `${t(`board-pace-${pace}`)} ${feet(distance)}`,
           }))
-        : undefined,
+        : [],
     [selectedBmr, t]
+  );
+  // How far the ranged weapon of the selected actor shoots, band by band, with what each one adds to the attack.
+  const selectedWeapon = selectedActor
+    ? roundActors.find((actor) => actor.actorId === selectedActor.id)?.weaponRanges
+    : undefined;
+  const weaponCircles = useMemo<BoardRange[]>(
+    () =>
+      (selectedWeapon?.bands ?? []).map(({ to, bonus }) => ({
+        radius: to,
+        label: `${bonus > 0 ? '+' : ''}${bonus} · ${feet(to)}`,
+        color: bandColor(bonus),
+        weapon: true,
+      })),
+    [selectedWeapon]
+  );
+  const ranges = useMemo(
+    () => [...(showPaces ? paceCircles : []), ...(showWeaponRanges ? weaponCircles : [])],
+    [showPaces, paceCircles, showWeaponRanges, weaponCircles]
   );
   const paths = useMemo<BoardPath[]>(() => {
     // A movement whose action is gone from the round (deleted in the combat dashboard) is not drawn.
@@ -771,6 +805,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               </MenuItem>
               <MenuItem
                 role="menuitemcheckbox"
+                aria-checked={showWeaponRanges}
+                onClick={() => {
+                  writeFlag(weaponRangesKey, !showWeaponRanges);
+                  setShowWeaponRanges(!showWeaponRanges);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showWeaponRanges} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-weapon-ranges')} secondary={t('board-view-weapon-ranges-help')} />
+              </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
                 aria-checked={showPaths}
                 onClick={() => {
                   writeFlag(pathsKey, !showPaths);
@@ -830,6 +875,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   secondary={t('board-view-movement-markers-help')}
                 />
               </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showHealth}
+                onClick={() => {
+                  writeFlag(healthKey, !showHealth);
+                  setShowHealth(!showHealth);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showHealth} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-health')} secondary={t('board-view-health-help')} />
+              </MenuItem>
             </Menu>
           </>
         )}
@@ -863,7 +919,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             tokens={tokens}
             scenery={layout.scenery}
             paths={editing ? undefined : shownPaths}
-            ranges={editing || !showPaces || pick?.range !== undefined ? undefined : ranges}
+            ranges={editing || pick?.range !== undefined ? undefined : ranges}
             movementRange={editing ? undefined : pick?.range}
             pickingDestination={!editing && !!pick}
             onDestination={(point) => {

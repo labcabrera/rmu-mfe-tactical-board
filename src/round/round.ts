@@ -23,6 +23,8 @@ export type RoundActor = {
   /** Total of the initiative, null until it is rolled. */
   initiative: number | null;
   effects: { status: string; value?: number }[];
+  /** Hit points now and at full health. */
+  hp?: { current: number; max: number };
   apCapacity?: number[];
   /** Action points used or lost in the round, by phase; absent in older actor rounds. */
   apLedger?: { phase: number; ap: number; kind?: string }[];
@@ -30,10 +32,19 @@ export type RoundActor = {
   bmr?: number;
   /** How far its melee attacks reach, in feet; null for an actor with a ranged weapon, or out of the fight. */
   engagementRange?: number | null;
+  /** How far its ranged weapon shoots, band by band; null without one. */
+  weaponRanges?: WeaponRanges | null;
 };
 
 /** An attack of the actor round, as far as its reach goes. */
-export type RoundAttack = { type: string; meleeRange?: number | null; broken?: boolean };
+export type RoundAttack = {
+  type: string;
+  attackName?: string;
+  meleeRange?: number | null;
+  broken?: boolean;
+  /** Bands of a ranged attack, in feet, each with its modifier to the attack. */
+  ranges?: { from: number; to: number; bonus: number }[];
+};
 
 /** Reach of a melee attack whose own is not known (NPCs, older actor rounds): one square. */
 export const defaultEngagementRange = 5;
@@ -48,6 +59,23 @@ export function engagementRange(attacks: RoundAttack[]): number | null {
   const melee = usable.filter((attack) => attack.type === 'melee');
   if (melee.length === 0) return null;
   return Math.max(...melee.map((attack) => attack.meleeRange || defaultEngagementRange));
+}
+
+/** The bands of a ranged weapon, nearest first: up to how many feet each one goes and what it adds to the attack. */
+export type WeaponRanges = { name: string; bands: { to: number; bonus: number }[] };
+
+/**
+ * The range bands of the ranged weapon of an actor: of its first usable ranged attack that has any. A melee weapon that
+ * can also be thrown is not a ranged attack here.
+ */
+export function weaponRanges(attacks: RoundAttack[]): WeaponRanges | null {
+  const attack = attacks.find((each) => each.type === 'ranged' && !each.broken && (each.ranges?.length ?? 0) > 0);
+  if (!attack) return null;
+  const bands = (attack.ranges ?? [])
+    .filter((range) => range.to > 0)
+    .map(({ to, bonus }) => ({ to, bonus }))
+    .sort((a, b) => a.to - b.to);
+  return bands.length > 0 ? { name: attack.attackName ?? '', bands } : null;
 }
 
 export type ActorProfile =
@@ -170,6 +198,19 @@ export function movementMarkers(
     result.set(actor.actorId, moved ? 'used' : 'available');
   }
   return result;
+}
+
+/** How full the health bar of a token is (0 to 1) and how bad that is. */
+export type Health = { ratio: number; level: 'good' | 'hurt' | 'critical' };
+
+/**
+ * The health bar of an actor: its hit points over its maximum, never below empty nor above full. `hurt` from half down
+ * and `critical` from a quarter down. Undefined without hit points to show.
+ */
+export function health(hp: { current: number; max: number } | undefined): Health | undefined {
+  if (!hp || !(hp.max > 0)) return undefined;
+  const ratio = Math.min(1, Math.max(0, hp.current / hp.max));
+  return { ratio, level: ratio <= 0.25 ? 'critical' : ratio <= 0.5 ? 'hurt' : 'good' };
 }
 
 /** By name, or by initiative from the highest; actors without one go last, by name. */

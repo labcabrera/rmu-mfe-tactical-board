@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   actionMarkers,
   engagementRange,
+  health,
   movementMarkers,
   phaseDeclarations,
   sortActors,
   type RoundAction,
   type RoundActor,
+  weaponRanges,
 } from './round';
 
 const actor = (actorId: string, initiative: number | null, patch: Partial<RoundActor> = {}): RoundActor => ({
@@ -186,5 +188,53 @@ describe('movementMarkers', () => {
 
   it('gives no mark to whoever cannot act', () => {
     expect(movementMarkers([actor('a', 10, { effects: [{ status: 'dead' }] })], [], 1).size).toBe(0);
+  });
+});
+
+describe('health', () => {
+  it('is the share of the hit points left, with its level', () => {
+    expect(health({ current: 76, max: 76 })).toEqual({ ratio: 1, level: 'good' });
+    expect(health({ current: 54, max: 74 })?.level).toBe('good');
+    expect(health({ current: 37, max: 74 })).toEqual({ ratio: 0.5, level: 'hurt' });
+    expect(health({ current: 10, max: 74 })?.level).toBe('critical');
+  });
+
+  it('stays between empty and full', () => {
+    expect(health({ current: -12, max: 60 })).toEqual({ ratio: 0, level: 'critical' });
+    expect(health({ current: 80, max: 60 })?.ratio).toBe(1);
+  });
+
+  it('is nothing without hit points to show', () => {
+    expect(health(undefined)).toBeUndefined();
+    expect(health({ current: 0, max: 0 })).toBeUndefined();
+  });
+});
+
+describe('weaponRanges', () => {
+  const bow = {
+    type: 'ranged',
+    attackName: 'Short bow',
+    ranges: [
+      { from: 51, to: 100, bonus: -20 },
+      { from: 0, to: 10, bonus: 15 },
+      { from: 11, to: 50, bonus: 0 },
+    ],
+  };
+
+  it('gives the bands of the ranged weapon, nearest first', () => {
+    expect(weaponRanges([{ type: 'melee', meleeRange: 5 }, bow])).toEqual({
+      name: 'Short bow',
+      bands: [
+        { to: 10, bonus: 15 },
+        { to: 50, bonus: 0 },
+        { to: 100, bonus: -20 },
+      ],
+    });
+  });
+
+  it('is nothing without a usable ranged weapon', () => {
+    expect(weaponRanges([{ type: 'melee', meleeRange: 5 }])).toBeNull();
+    expect(weaponRanges([{ ...bow, broken: true }])).toBeNull();
+    expect(weaponRanges([{ type: 'ranged', ranges: [] }])).toBeNull();
   });
 });
