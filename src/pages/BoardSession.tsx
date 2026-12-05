@@ -103,6 +103,7 @@ function useRemainingHeight() {
 }
 
 const engagementKey = 'rmu.tactical-board.engagement';
+const pacesKey = 'rmu.tactical-board.paces';
 
 function readFlag(key: string, fallback: boolean): boolean {
   try {
@@ -151,6 +152,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [sort, setSort] = useState<ActorSort>('name');
   // What the board draws besides the layout: chosen in the View menu and kept in this browser.
   const [showEngagement, setShowEngagement] = useState(() => readFlag(engagementKey, true));
+  const [showPaces, setShowPaces] = useState(() => readFlag(pacesKey, true));
   const [viewMenu, setViewMenu] = useState<HTMLElement | null>(null);
   const [pick, setPick] = useState<PickRequest | null>(null);
 
@@ -604,6 +606,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 <Checkbox edge="start" size="small" checked={showEngagement} tabIndex={-1} disableRipple />
                 <ListItemText primary={t('board-view-engagement')} secondary={t('board-view-engagement-help')} />
               </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showPaces}
+                onClick={() => {
+                  writeFlag(pacesKey, !showPaces);
+                  setShowPaces(!showPaces);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showPaces} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-paces')} secondary={t('board-view-paces-help')} />
+              </MenuItem>
             </Menu>
           </>
         )}
@@ -637,7 +650,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             tokens={tokens}
             scenery={layout.scenery}
             paths={editing ? undefined : paths}
-            ranges={editing || pick?.range !== undefined ? undefined : ranges}
+            ranges={editing || !showPaces || pick?.range !== undefined ? undefined : ranges}
             movementRange={editing ? undefined : pick?.range}
             pickingDestination={!editing && !!pick}
             onDestination={(point) => {
@@ -801,6 +814,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   onPick={setPick}
                   onBoard={onBoard}
                   onActionsChanged={reloadActions}
+                  pacesShown={showPaces}
                   onOpenDashboard={onBack}
                 />
               )}

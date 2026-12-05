@@ -112,7 +112,7 @@ Whoever manages a game in progress SHALL be able to roll the initiatives and to 
 
 ### Requirement: Engagement range of the actors
 
-The board SHALL shade around each token the zone its actor reaches with its melee attacks: the longest reach Tactical gives for them, or 5′ when it gives none. An actor with a usable ranged weapon, without attacks or out of the fight SHALL have no zone. A View menu SHALL let the user hide and show the zones, and the choice SHALL be kept in the browser.
+The board SHALL shade around each token the zone its actor reaches with its melee attacks: the longest reach Tactical gives for them, or 5′ when it gives none. An actor with a usable ranged weapon, without attacks or out of the fight SHALL have no zone. A View menu SHALL let the user hide and show the zones and, apart from them, the pace circles of the selected token; each choice SHALL be kept in the browser.
 
 #### Scenario: An archer among fighters
 

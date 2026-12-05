@@ -29,6 +29,8 @@ interface Props {
   onPick(request: PickRequest | null): void;
   onBoard(board: Board): void;
   onActionsChanged(): Promise<void>;
+  /** The pace circles are drawn around the actor: the panel says what they are. */
+  pacesShown: boolean;
   onOpenDashboard(): void;
 }
 
@@ -49,6 +51,7 @@ const MovementPanel = ({
   onPick,
   onBoard,
   onActionsChanged,
+  pacesShown,
   onOpenDashboard,
 }: Props) => {
   const auth = useAuth();
@@ -163,7 +166,8 @@ const MovementPanel = ({
       </Typography>
       {bmr !== undefined && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {t('board-move-bmr', { bmr: feet(bmr) })} {t('board-move-paces')}
+          {t('board-move-bmr', { bmr: feet(bmr) })}
+          {pacesShown && ` ${t('board-move-paces')}`}
         </Typography>
       )}
       {!position && (
