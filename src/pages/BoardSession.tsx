@@ -17,7 +17,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { apiErrorCode, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
+import { apiErrorCode, assetCandidates, useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
@@ -107,7 +107,14 @@ const engagementKey = 'rmu.tactical-board.engagement';
 const pacesKey = 'rmu.tactical-board.paces';
 const pathsKey = 'rmu.tactical-board.paths';
 const attacksKey = 'rmu.tactical-board.attacks';
+const imagesKey = 'rmu.tactical-board.images';
 const attackColor = '#e5484d';
+
+/** The image of a token: the small thumbnail of a base image, with the image itself in case it is missing. */
+function tokenImage(path: string | undefined): { imageUrl?: string; imageFallbackUrl?: string } {
+  const [imageUrl, imageFallbackUrl] = assetCandidates([path], 128);
+  return { imageUrl, imageFallbackUrl };
+}
 
 function readFlag(key: string, fallback: boolean): boolean {
   try {
@@ -170,6 +177,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [combatToken, setCombatToken] = useState(0);
   const [combatUnavailable, setCombatUnavailable] = useState(false);
   const [showAttacks, setShowAttacks] = useState(() => readFlag(attacksKey, true));
+  const [showImages, setShowImages] = useState(() => readFlag(imagesKey, false));
   const boardRef = useRef(board);
   boardRef.current = board;
 
@@ -236,6 +244,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   }, [editing, onRefresh, reloadActions]);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
+  const imagePaths = useMemo(() => new Map(roundActors.map((actor) => [actor.actorId, actor.imageUrl])), [roundActors]);
   const downActors = useMemo(() => new Set(roundActors.filter(isDown).map((actor) => actor.actorId)), [roundActors]);
   // The targets of the open attacks of the selected actor get a ring.
   const selectedId = selection?.type === 'character' ? selection.id : null;
@@ -287,6 +296,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 name: actor.name,
                 position,
                 color: colors.get(actor.id),
+                ...(showImages ? tokenImage(imagePaths.get(actor.id)) : {}),
                 turn: !editing && declarations?.get(actor.id) === 'turn',
                 down: downActors.has(actor.id),
                 targeted: !editing && targetedActors.has(actor.id),
@@ -303,6 +313,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       editing,
       engagement,
       showEngagement,
+      showImages,
+      imagePaths,
       downActors,
       targetedActors,
     ]
@@ -759,6 +771,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               >
                 <Checkbox edge="start" size="small" checked={showAttacks} tabIndex={-1} disableRipple />
                 <ListItemText primary={t('board-view-attacks')} secondary={t('board-view-attacks-help')} />
+              </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showImages}
+                onClick={() => {
+                  writeFlag(imagesKey, !showImages);
+                  setShowImages(!showImages);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showImages} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-images')} secondary={t('board-view-images-help')} />
               </MenuItem>
             </Menu>
           </>
