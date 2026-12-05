@@ -307,9 +307,12 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           setHeard(notices);
         }
       }
+      // Another tab of this same user is brought up to date without a message (decision 6).
+      const foreign = notices.filter((notice) => notice.by?.userId !== authRef.current.user?.profile.sub);
+      if (foreign.length === 0) return;
       notify.info(
         gameNoticesText(
-          notices,
+          foreign,
           {
             user: known.memberName,
             actor: (actorId) => known.actors.find((actor) => actor.id === actorId)?.name,
