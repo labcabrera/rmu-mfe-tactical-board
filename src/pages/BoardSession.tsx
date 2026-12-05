@@ -23,6 +23,7 @@ import {
   combatActionInfo,
   gameNoticesText,
   useGameEvents,
+  useLiveMessages,
   useNotify,
   worstLiveStatus,
   type GameNotice,
@@ -292,6 +293,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   // A notice carries no data: the board reads again what it touches and tells who did what. While the layout is being
   // edited nothing is read again, so the edits are not lost; saving then meets the usual version check.
   const memberName = useMemberNames(game.id);
+  // What the others do stays in the lower right corner until the user closes it.
+  const { push: pushLiveMessage, element: liveMessages } = useLiveMessages();
   const [heard, setHeard] = useState<GameNotice[]>([]);
   const live = useRef({ editing, memberName, actors: game.actors });
   live.current = { editing, memberName, actors: game.actors };
@@ -310,7 +313,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       // Another tab of this same user is brought up to date without a message (decision 6).
       const foreign = notices.filter((notice) => notice.by?.userId !== authRef.current.user?.profile.sub);
       if (foreign.length === 0) return;
-      notify.info(
+      pushLiveMessage(
         gameNoticesText(
           foreign,
           {
@@ -322,7 +325,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
         )
       );
     },
-    [onRefresh, reloadActions, notify, commonText]
+    [onRefresh, reloadActions, pushLiveMessage, commonText]
   );
   const resync = useCallback(() => {
     if (live.current.editing) return;
@@ -1329,6 +1332,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           )}
         </Stack>
       </Box>
+      {liveMessages}
       {!editing && !combatUnavailable && (
         <RemoteBoardCombat
           gameId={game.id}
