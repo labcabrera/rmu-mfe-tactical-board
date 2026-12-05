@@ -110,3 +110,17 @@ Whoever manages a game in progress SHALL be able to roll the initiatives and to 
 - **WHEN** the manager starts the next phase with every actor declared
 - **THEN** Tactical moves the game on and the board shows the new phase.
 
+### Requirement: Engagement range of the actors
+
+The board SHALL shade around each token the zone its actor reaches with its melee attacks: the longest reach Tactical gives for them, or 5′ when it gives none. An actor with a usable ranged weapon, without attacks or out of the fight SHALL have no zone. A View menu SHALL let the user hide and show the zones, and the choice SHALL be kept in the browser.
+
+#### Scenario: An archer among fighters
+
+- **WHEN** the board shows a fighter with a sword and an archer with a bow
+- **THEN** only the fighter has a shaded zone around its token.
+
+#### Scenario: Hide the zones
+
+- **WHEN** the user unchecks Engagement range in the View menu
+- **THEN** no zone is drawn, also after loading the board again.
+

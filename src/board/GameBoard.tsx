@@ -22,6 +22,8 @@ export type BoardToken = {
   imageUrl?: string;
   color?: string;
   turn?: boolean;
+  /** Reach of its melee attacks, in feet: a shaded zone around the token. */
+  engagement?: number;
 };
 type Token = BoardToken;
 /** A circle around the selected token, with its label on it. */
@@ -251,6 +253,26 @@ export function GameBoard({
     ctx.rect(0, 0, mapWidth, mapHeight);
     ctx.clip();
     for (const item of scenery) drawScenery(ctx, item, item.id === selectedSceneryId, scale);
+    // The zone each actor threatens, under the paths and the tokens.
+    if (tokens.some((token) => token.engagement)) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, mapWidth, mapHeight);
+      ctx.clip();
+      for (const token of tokens) {
+        if (!token.engagement) continue;
+        ctx.beginPath();
+        ctx.arc(token.position.x * pixelsPerFoot, token.position.y * pixelsPerFoot, token.engagement * pixelsPerFoot, 0, Math.PI * 2);
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = token.color ?? '#c8c4ac';
+        ctx.fill();
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = token.color ?? '#c8c4ac';
+        ctx.lineWidth = 1 / scale;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.restore();
 
     if (paths?.length) {

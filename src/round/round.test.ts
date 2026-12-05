@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  engagementRange,
   missingInitiatives,
   nextStep,
   phaseDeclarations,
@@ -62,6 +63,36 @@ describe('phaseDeclarations', () => {
       actor('up', 3),
     ];
     expect(Object.fromEntries(phaseDeclarations(actors, [], 1))).toEqual({ up: 'turn' });
+  });
+});
+
+describe('engagementRange', () => {
+  it('is the longest reach of the melee attacks', () => {
+    expect(
+      engagementRange([
+        { type: 'melee', meleeRange: 6.5 },
+        { type: 'melee', meleeRange: 3 },
+      ])
+    ).toBe(6.5);
+  });
+
+  it('is one square when the reach is not known', () => {
+    expect(engagementRange([{ type: 'melee', meleeRange: null }])).toBe(5);
+  });
+
+  it('is none with a ranged weapon or without usable attacks', () => {
+    expect(engagementRange([{ type: 'melee', meleeRange: 6 }, { type: 'ranged' }])).toBeNull();
+    expect(engagementRange([{ type: 'melee', meleeRange: 6, broken: true }])).toBeNull();
+    expect(engagementRange([])).toBeNull();
+  });
+
+  it('ignores a broken bow', () => {
+    expect(
+      engagementRange([
+        { type: 'melee', meleeRange: 6 },
+        { type: 'ranged', broken: true },
+      ])
+    ).toBe(6);
   });
 });
 

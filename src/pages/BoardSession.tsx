@@ -5,7 +5,11 @@ import {
   Box,
   Button,
   ButtonBase,
+  Checkbox,
   Chip,
+  ListItemText,
+  Menu,
+  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -32,6 +36,7 @@ import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
 import { feet, movementEntries, paceRanges } from '../movement/movement';
 import RoundControls from '../round/RoundControls';
 import {
+  isDown,
   missingInitiatives,
   phaseDeclarations,
   sortActors,
@@ -97,6 +102,25 @@ function useRemainingHeight() {
   return { ref, height: `calc(100dvh - ${Math.max(0, Math.round(top))}px)` };
 }
 
+const engagementKey = 'rmu.tactical-board.engagement';
+
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const stored = window.localStorage.getItem(key);
+    return stored === null ? fallback : stored === 'true';
+  } catch {
+    return fallback;
+  }
+}
+
+function writeFlag(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // The choice still holds for this visit.
+  }
+}
+
 const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved, onBoard, onConflict }: Props) => {
   const auth = useAuth();
   const authRef = useRef(auth);
@@ -125,6 +149,9 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [roundActors, setRoundActors] = useState<RoundActor[]>([]);
   const [profiles, setProfiles] = useState<Map<string, ActorProfile>>(() => new Map());
   const [sort, setSort] = useState<ActorSort>('name');
+  // What the board draws besides the layout: chosen in the View menu and kept in this browser.
+  const [showEngagement, setShowEngagement] = useState(() => readFlag(engagementKey, true));
+  const [viewMenu, setViewMenu] = useState<HTMLElement | null>(null);
   const [pick, setPick] = useState<PickRequest | null>(null);
 
   // The stored board is the layout shown, unless it is being edited: a movement or another session changed it.
@@ -198,6 +225,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       new Map(roundActors.flatMap(({ actorId, bmr }) => (typeof bmr === 'number' ? [[actorId, bmr] as const] : []))),
     [roundActors]
   );
+  const engagement = useMemo(
+    () => new Map(roundActors.map((actor) => [actor.actorId, isDown(actor) ? null : (actor.engagementRange ?? null)])),
+    [roundActors]
+  );
   const initiatives = useMemo(
     () => new Map(roundActors.map(({ actorId, initiative }) => [actorId, initiative])),
     [roundActors]
@@ -224,11 +255,12 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 position,
                 color: colors.get(actor.id),
                 turn: !editing && declarations?.get(actor.id) === 'turn',
+                engagement: !editing && showEngagement ? (engagement.get(actor.id) ?? undefined) : undefined,
               },
             ]
           : [];
       }),
-    [game.actors, layout.positions, colors, declarations, editing]
+    [game.actors, layout.positions, colors, declarations, editing, engagement, showEngagement]
   );
   const unplaced = game.actors.filter((actor) => !layout.positions[actor.id]);
   const selectedActor = selection?.type === 'character' ? actorsById.get(selection.id) : undefined;
@@ -548,6 +580,31 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             <Button variant="outlined" onClick={onBack}>
               {t('board-back-to-game')}
             </Button>
+          </>
+        )}
+        {!editing && (
+          <>
+            <Button
+              variant="outlined"
+              aria-haspopup="menu"
+              aria-expanded={!!viewMenu}
+              onClick={(event) => setViewMenu(event.currentTarget)}
+            >
+              {t('board-view')}
+            </Button>
+            <Menu anchorEl={viewMenu} open={!!viewMenu} onClose={() => setViewMenu(null)}>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showEngagement}
+                onClick={() => {
+                  writeFlag(engagementKey, !showEngagement);
+                  setShowEngagement(!showEngagement);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showEngagement} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-engagement')} secondary={t('board-view-engagement-help')} />
+              </MenuItem>
+            </Menu>
           </>
         )}
         <Button

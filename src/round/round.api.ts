@@ -8,7 +8,7 @@ import {
   type Npc,
 } from '@labcabrera-rmu/rmu-react-shared-lib';
 import type { BoardActor } from '../api/board.dto';
-import type { ActorProfile, RoundAction, RoundActor } from './round';
+import { engagementRange, type ActorProfile, type RoundAction, type RoundActor, type RoundAttack } from './round';
 
 const apiTacticalUrl = process.env.RMU_API_TACTICAL_URI;
 
@@ -19,6 +19,7 @@ type ActorRoundDto = {
   effects?: { status: string; value?: number }[];
   apCapacity?: number[];
   movement?: { bmr?: number };
+  attacks?: RoundAttack[];
 };
 
 /** Every action of a round of the game: the board reads the phases they take and, of the movements, their result. */
@@ -40,6 +41,7 @@ export async function fetchRoundActors(gameId: string, round: number, auth: Auth
     effects: actorRound.effects ?? [],
     apCapacity: actorRound.apCapacity,
     bmr: actorRound.movement?.bmr,
+    engagementRange: engagementRange(actorRound.attacks ?? []),
   }));
 }
 

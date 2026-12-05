@@ -22,7 +22,27 @@ export type RoundActor = {
   apCapacity?: number[];
   /** Base movement rate, in feet. */
   bmr?: number;
+  /** How far its melee attacks reach, in feet; null for an actor with a ranged weapon, or out of the fight. */
+  engagementRange?: number | null;
 };
+
+/** An attack of the actor round, as far as its reach goes. */
+export type RoundAttack = { type: string; meleeRange?: number | null; broken?: boolean };
+
+/** Reach of a melee attack whose own is not known (NPCs, older actor rounds): one square. */
+export const defaultEngagementRange = 5;
+
+/**
+ * The zone an actor threatens around it: the longest reach of its melee attacks. Whoever carries a ranged weapon (a
+ * bow, a crossbow) has none; a weapon that can also be thrown is still a melee one.
+ */
+export function engagementRange(attacks: RoundAttack[]): number | null {
+  const usable = attacks.filter((attack) => !attack.broken);
+  if (usable.some((attack) => attack.type === 'ranged')) return null;
+  const melee = usable.filter((attack) => attack.type === 'melee');
+  if (melee.length === 0) return null;
+  return Math.max(...melee.map((attack) => attack.meleeRange || defaultEngagementRange));
+}
 
 export type ActorProfile =
   | { kind: 'character'; level: number; professionId: string; race: string | null }
