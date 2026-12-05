@@ -175,7 +175,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   useEffect(() => {
     if (editing) return;
     const refresh = () => {
-      if (document.visibilityState === 'visible') onRefresh(true);
+      if (document.visibilityState !== 'visible') return;
+      onRefresh(true);
+      // Initiatives and actions declared in the combat dashboard meanwhile.
+      void reloadActions();
     };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -183,7 +186,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [editing, onRefresh]);
+  }, [editing, onRefresh, reloadActions]);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
   const actions = useMemo(
@@ -521,7 +524,11 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   [...(declarations?.values() ?? [])].filter((declaration) => declaration !== 'declared').length
                 }
                 openMovements={entries.filter(({ state }) => state === 'open' || state === 'to-place').length}
-                onAdvanced={() => onRefresh(true)}
+                onAdvanced={() => {
+                  // Rolling the initiatives changes neither the phase nor the board: the round is read again here.
+                  onRefresh(true);
+                  void reloadActions();
+                }}
               />
             )}
             {canEdit && (
