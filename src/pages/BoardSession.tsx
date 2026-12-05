@@ -189,7 +189,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     id: string;
     targeting: { distances: Record<string, number>; targetId?: string | null } | null;
   } | null>(null);
-  const [stepsContainer, setStepsContainer] = useState<HTMLElement | null>(null);
+  const [headerContainer, setHeaderContainer] = useState<HTMLElement | null>(null);
   const [combatToken, setCombatToken] = useState(0);
   const [combatUnavailable, setCombatUnavailable] = useState(false);
   const [showAttacks, setShowAttacks] = useState(() => readFlag(attacksKey, true));
@@ -742,8 +742,13 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
         >
           {game.name}
         </Typography>
-        <Chip size="small" variant="outlined" label={t('board-round', { round: game.round })} />
-        {phase && <Chip size="small" variant="outlined" label={t('board-phase', { phase })} />}
+        {/* The round and its phases are in the header of the combat dashboard below; without it, here. */}
+        {(editing || combatUnavailable) && (
+          <>
+            <Chip size="small" variant="outlined" label={t('board-round', { round: game.round })} />
+            {phase && <Chip size="small" variant="outlined" label={t('board-phase', { phase })} />}
+          </>
+        )}
         {game.status === 'finished' && <Chip size="small" label={t('board-game-finished')} />}
         {editing ? (
           <>
@@ -756,8 +761,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           </>
         ) : (
           <>
-            {/* The step buttons of the combat dashboard are rendered here by its remote. */}
-            <Box ref={setStepsContainer} sx={{ display: 'contents' }} />
             {canEdit && (
               <Button
                 variant="contained"
@@ -905,6 +908,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           {panelOpen ? t('board-hide-panel') : t('board-show-panel')}
         </Button>
       </Stack>
+      {/* The round header of the combat dashboard is rendered here by its remote. */}
+      {!editing && !combatUnavailable && (
+        <Box ref={setHeaderContainer} sx={{ flexShrink: 0, borderBottom: 1, borderColor: 'divider' }} />
+      )}
 
       <Box
         sx={{
@@ -1129,20 +1136,23 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   <Typography id="board-actors" component="h2" sx={{ fontWeight: 700 }}>
                     {t('board-actors')}
                   </Typography>
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    value={sort}
-                    aria-label={t('board-sort')}
-                    onChange={(_, next: ActorSort | null) => next && setSort(next)}
-                  >
-                    <ToggleButton value="name" sx={{ py: 0.25 }}>
-                      {t('board-sort-name')}
-                    </ToggleButton>
-                    <ToggleButton value="initiative" sx={{ py: 0.25 }}>
-                      {t('board-sort-initiative')}
-                    </ToggleButton>
-                  </ToggleButtonGroup>
+                  {/* With the round header the order is chosen there. */}
+                  {combatUnavailable && (
+                    <ToggleButtonGroup
+                      exclusive
+                      size="small"
+                      value={sort}
+                      aria-label={t('board-sort')}
+                      onChange={(_, next: ActorSort | null) => next && setSort(next)}
+                    >
+                      <ToggleButton value="name" sx={{ py: 0.25 }}>
+                        {t('board-sort-name')}
+                      </ToggleButton>
+                      <ToggleButton value="initiative" sx={{ py: 0.25 }}>
+                        {t('board-sort-initiative')}
+                      </ToggleButton>
+                    </ToggleButtonGroup>
+                  )}
                 </Stack>
                 {tokens.length === 0 ? (
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -1165,7 +1175,9 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       {!editing && !combatUnavailable && (
         <RemoteBoardCombat
           gameId={game.id}
-          stepsContainer={stepsContainer}
+          headerContainer={headerContainer}
+          sort={sort}
+          onSortChange={setSort}
           declare={declaring}
           onDeclareClose={() => setDeclaring(null)}
           onDeclared={handleDeclared}

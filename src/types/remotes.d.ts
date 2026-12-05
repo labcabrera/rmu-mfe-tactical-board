@@ -14,8 +14,13 @@ declare module 'tactical/BoardCombat' {
 
   const BoardCombat: FC<{
     gameId: string;
-    /** Where the step buttons of the round are rendered. */
+    /** Where the step buttons of the round are rendered; not used with `headerContainer`. */
     stepsContainer?: HTMLElement | null;
+    /** Where the round header of the dashboard is rendered: round, phase stepper, order and step buttons. */
+    headerContainer?: HTMLElement | null;
+    /** The order of the actors, shown in the header; rolling every initiative there changes it. */
+    sort?: 'name' | 'initiative';
+    onSortChange?: (sort: 'name' | 'initiative') => void;
     /** The actor whose action palette is open, and the element it hangs from. */
     declare?: { actorId: string; anchorEl: HTMLElement | null } | null;
     onDeclareClose: () => void;
