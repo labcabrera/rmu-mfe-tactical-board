@@ -28,6 +28,10 @@ export type BoardToken = {
   down?: boolean;
   /** Target of an open attack of the selected token: a ring in the color of the attacks. */
   targeted?: boolean;
+  /** Mark over the token: whether its actor can act, is acting or is done in the phase (workspace spec 109). */
+  action?: 'available' | 'acting' | 'done';
+  /** Badge at the bottom right: whether its actor may still move in the phase. */
+  movement?: 'available' | 'used';
   /** Reach of its melee attacks, in feet: a shaded zone around the token. */
   engagement?: number;
 };
@@ -90,6 +94,8 @@ const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
 const turnColor = '#f0a83a';
+const actionColors = { available: '#3fb950', acting: turnColor, done: '#4c9aff' };
+const movementColors = { available: '#3fb950', used: '#8b9198' };
 const attackColor = '#e5484d';
 /** Slowest pace first: cool to warm. */
 const rangeColors = ['#8fb7c9', '#9ccf9a', '#d8d48a', '#e9bd73', '#e59a66', '#e07a6a'];
@@ -146,7 +152,8 @@ function drawToken(
   token: Token,
   image: HTMLImageElement | undefined,
   selected: boolean,
-  board: BoardDimensions
+  board: BoardDimensions,
+  scale = 1
 ) {
   const mapWidth = board.width * pixelsPerFoot;
   const mapHeight = board.height * pixelsPerFoot;
@@ -195,6 +202,43 @@ function drawToken(
     ctx.strokeStyle = turnColor;
     ctx.lineWidth = 3;
     ctx.stroke();
+  }
+
+  // The marks of the phase; too small on screen they would only be noise.
+  if (scale >= 0.45) {
+    if (token.action) {
+      ctx.beginPath();
+      ctx.arc(0, -(tokenRadius + 4), 6, 0, Math.PI * 2);
+      ctx.fillStyle = actionColors[token.action];
+      ctx.fill();
+      ctx.strokeStyle = '#10151a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    if (token.movement) {
+      const offset = tokenRadius * 0.78;
+      ctx.save();
+      ctx.translate(offset, offset);
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#10151a';
+      ctx.fill();
+      ctx.strokeStyle = movementColors[token.movement];
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // A double chevron: on the move.
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (const x0 of [-3.5, 0.5]) {
+        ctx.moveTo(x0, -3.5);
+        ctx.lineTo(x0 + 3, 0);
+        ctx.lineTo(x0, 3.5);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   ctx.font = selected ? 'bold 14px system-ui' : '600 13px system-ui';
@@ -401,9 +445,9 @@ export function GameBoard({
     }
 
     for (const token of tokens) {
-      if (token !== selected) drawToken(ctx, token, token.imageUrl ? images.get(token.imageUrl) : undefined, false, board);
+      if (token !== selected) drawToken(ctx, token, token.imageUrl ? images.get(token.imageUrl) : undefined, false, board, scale);
     }
-    if (selected) drawToken(ctx, selected, selected.imageUrl ? images.get(selected.imageUrl) : undefined, true, board);
+    if (selected) drawToken(ctx, selected, selected.imageUrl ? images.get(selected.imageUrl) : undefined, true, board, scale);
   }, [view, tokens, scenery, paths, ranges, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
 
   function pointFromClient(client: Point, canvas: HTMLCanvasElement, current: BoardView, requireInside = false) {

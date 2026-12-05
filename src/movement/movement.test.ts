@@ -89,18 +89,17 @@ describe('canDeclareMovement', () => {
   const placed = movement({ to: { x: 50, y: 10 } });
 
   it('waits for the movements in progress', () => {
-    expect(canDeclareMovement([], 2, false)).toBe(true);
-    expect(canDeclareMovement(movementEntries([action()], []), 2, false)).toBe(false);
-    expect(canDeclareMovement(movementEntries([action()], []), 2, true)).toBe(false);
-    expect(canDeclareMovement(movementEntries([resolved(40)], []), 2, true)).toBe(false);
-    expect(canDeclareMovement(movementEntries([resolved(40)], [placed]), 2, false)).toBe(true);
+    expect(canDeclareMovement([], 2)).toBe(true);
+    expect(canDeclareMovement(movementEntries([action()], []), 2)).toBe(false);
+    expect(canDeclareMovement(movementEntries([resolved(40)], []), 2)).toBe(false);
+    expect(canDeclareMovement(movementEntries([resolved(40)], [placed]), 2)).toBe(true);
   });
 
-  it('allows one normal and one free movement in a phase', () => {
+  it('allows one movement in a phase, normal or free', () => {
     const done = movementEntries([resolved(40)], [placed]);
-    expect(canDeclareMovement(done, 1, false)).toBe(false);
-    expect(canDeclareMovement(done, 1, true)).toBe(true);
-    expect(canDeclareMovement(movementEntries([resolved(0, { freeAction: true })], []), 1, true)).toBe(false);
+    expect(canDeclareMovement(done, 1)).toBe(false);
+    expect(canDeclareMovement(done, 2)).toBe(true);
+    expect(canDeclareMovement(movementEntries([resolved(0, { freeAction: true })], []), 1)).toBe(false);
   });
 });
 

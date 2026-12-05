@@ -38,7 +38,9 @@ import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
 import { placeBoardMovement, removeBoardMovement } from '../movement/board-movement.api';
 import { feet, landingPoint, movementEntries, paceRanges } from '../movement/movement';
 import {
+  actionMarkers,
   isDown,
+  movementMarkers,
   phaseDeclarations,
   sortActors,
   type ActorProfile,
@@ -108,6 +110,8 @@ const pacesKey = 'rmu.tactical-board.paces';
 const pathsKey = 'rmu.tactical-board.paths';
 const attacksKey = 'rmu.tactical-board.attacks';
 const imagesKey = 'rmu.tactical-board.images';
+const actionMarkersKey = 'rmu.tactical-board.action-markers';
+const movementMarkersKey = 'rmu.tactical-board.movement-markers';
 const attackColor = '#e5484d';
 
 /** The image of a token: the small thumbnail of a base image, with the image itself in case it is missing. */
@@ -178,6 +182,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [combatUnavailable, setCombatUnavailable] = useState(false);
   const [showAttacks, setShowAttacks] = useState(() => readFlag(attacksKey, true));
   const [showImages, setShowImages] = useState(() => readFlag(imagesKey, false));
+  const [showActionMarkers, setShowActionMarkers] = useState(() => readFlag(actionMarkersKey, true));
+  const [showMovementMarkers, setShowMovementMarkers] = useState(() => readFlag(movementMarkersKey, true));
   const boardRef = useRef(board);
   boardRef.current = board;
 
@@ -284,6 +290,14 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
         : undefined,
     [phaseNumber, game.status, roundActors, roundActions]
   );
+  // The marks of the phase on the tokens (workspace spec 109): only in the action phases of a game in progress.
+  const markers = useMemo(() => {
+    if (phaseNumber <= 0 || game.status !== 'in_progress' || !roundActions) return undefined;
+    return {
+      action: actionMarkers(roundActors, roundActions, phaseNumber),
+      movement: movementMarkers(roundActors, roundActions, phaseNumber),
+    };
+  }, [phaseNumber, game.status, roundActors, roundActions]);
   const actorsById = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor])), [game.actors]);
   const tokens = useMemo<BoardToken[]>(
     () =>
@@ -297,6 +311,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 position,
                 color: colors.get(actor.id),
                 ...(showImages ? tokenImage(imagePaths.get(actor.id)) : {}),
+                action: !editing && showActionMarkers ? markers?.action.get(actor.id) : undefined,
+                movement: !editing && showMovementMarkers ? markers?.movement.get(actor.id) : undefined,
                 turn: !editing && declarations?.get(actor.id) === 'turn',
                 down: downActors.has(actor.id),
                 targeted: !editing && targetedActors.has(actor.id),
@@ -315,6 +331,9 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       showEngagement,
       showImages,
       imagePaths,
+      markers,
+      showActionMarkers,
+      showMovementMarkers,
       downActors,
       targetedActors,
     ]
@@ -782,6 +801,34 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               >
                 <Checkbox edge="start" size="small" checked={showImages} tabIndex={-1} disableRipple />
                 <ListItemText primary={t('board-view-images')} secondary={t('board-view-images-help')} />
+              </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showActionMarkers}
+                onClick={() => {
+                  writeFlag(actionMarkersKey, !showActionMarkers);
+                  setShowActionMarkers(!showActionMarkers);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showActionMarkers} tabIndex={-1} disableRipple />
+                <ListItemText
+                  primary={t('board-view-action-markers')}
+                  secondary={t('board-view-action-markers-help')}
+                />
+              </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showMovementMarkers}
+                onClick={() => {
+                  writeFlag(movementMarkersKey, !showMovementMarkers);
+                  setShowMovementMarkers(!showMovementMarkers);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showMovementMarkers} tabIndex={-1} disableRipple />
+                <ListItemText
+                  primary={t('board-view-movement-markers')}
+                  secondary={t('board-view-movement-markers-help')}
+                />
               </MenuItem>
             </Menu>
           </>

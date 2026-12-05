@@ -52,14 +52,11 @@ export function paceRanges(bmr: number): PaceRange[] {
 }
 
 /**
- * Whether the actor may declare another movement of that kind now: not while one of its movements is waiting to be
- * resolved or placed, and one normal and one free movement at most in a phase.
+ * Whether the actor may declare another movement now: not while one of its movements is waiting to be
+ * resolved or placed, and one movement in a phase, normal or free (workspace spec 109, decision 4).
  */
-export function canDeclareMovement(entries: MovementEntry[], phase: number, free: boolean): boolean {
-  return !entries.some(
-    ({ action, state }) =>
-      state === 'open' || state === 'to-place' || (action.phaseStart === phase && action.freeAction === free)
-  );
+export function canDeclareMovement(entries: MovementEntry[], phase: number): boolean {
+  return !entries.some(({ action, state }) => state === 'open' || state === 'to-place' || action.phaseStart === phase);
 }
 
 const tenth = (value: number) => Math.round(value * 10) / 10;
