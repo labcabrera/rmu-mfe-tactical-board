@@ -13,6 +13,11 @@ export type RoundAction = {
   movement: { calculated: { distance: number } | null } | null;
   /** The weapons of an attack, each with its target. */
   attacks?: { modifiers?: { targetId?: string } }[];
+  /** Whether it can be resolved yet, by its action points: `blocked`, `unreachable`, `ready`, `optimal`... */
+  readiness?: string | null;
+  resolution?: { mode?: string } | null;
+  maneuver?: { skillId?: string | null; result?: { result?: string } | null } | null;
+  spell?: { result?: string | null } | null;
 };
 
 export type RoundActor = {
@@ -34,6 +39,9 @@ export type RoundActor = {
   engagementRange?: number | null;
   /** How far its ranged weapon shoots, band by band; null without one. */
   weaponRanges?: WeaponRanges | null;
+  /** Whether it has a melee attack, and a ranged one. */
+  melee?: boolean;
+  ranged?: boolean;
 };
 
 /** An attack of the actor round, as far as its reach goes. */
@@ -79,7 +87,7 @@ export function weaponRanges(attacks: RoundAttack[]): WeaponRanges | null {
 }
 
 export type ActorProfile =
-  | { kind: 'character'; level: number; professionId: string; race: string | null }
+  | { kind: 'character'; level: number; professionId: string; race: string | null; caster: boolean }
   | { kind: 'npc'; level: number; category: string };
 
 export type ActorSort = 'name' | 'initiative';

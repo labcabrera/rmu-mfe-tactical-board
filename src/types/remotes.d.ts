@@ -21,8 +21,11 @@ declare module 'tactical/BoardCombat' {
     /** The order of the actors, shown in the header; rolling every initiative there changes it. */
     sort?: 'name' | 'initiative';
     onSortChange?: (sort: 'name' | 'initiative') => void;
-    /** The actor whose action palette is open, and the element it hangs from. */
-    declare?: { actorId: string; anchorEl: HTMLElement | null } | null;
+    /**
+     * The actor whose action palette is open, and the element it hangs from. With `entryKey`, the key of a palette entry,
+     * that entry is declared at once (through its dialog when it has one) and no list is shown.
+     */
+    declare?: { actorId: string; anchorEl: HTMLElement | null; entryKey?: string; requestId?: number } | null;
     onDeclareClose: () => void;
     onDeclared: (action: RemoteAction) => void;
     /** The action open in the resolution dialog. */

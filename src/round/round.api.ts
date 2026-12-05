@@ -19,6 +19,15 @@ import {
 
 const apiTacticalUrl = process.env.RMU_API_TACTICAL_URI;
 
+/** Skills whose specialization is a spell list. */
+const spellListSkills = [
+  'base-spell-list',
+  'open-spell-list',
+  'closed-spell-list',
+  'arcane-spell-list',
+  'restricted-spell-list',
+];
+
 type ActorRoundDto = {
   actorId: string;
   npcId?: string;
@@ -56,6 +65,8 @@ export async function fetchRoundActors(gameId: string, round: number, auth: Auth
     bmr: actorRound.movement?.bmr,
     engagementRange: engagementRange(actorRound.attacks ?? []),
     weaponRanges: weaponRanges(actorRound.attacks ?? []),
+    melee: (actorRound.attacks ?? []).some((attack) => attack.type === 'melee'),
+    ranged: (actorRound.attacks ?? []).some((attack) => attack.type === 'ranged'),
   }));
 }
 
@@ -91,6 +102,10 @@ export async function fetchActorProfiles(
       level: character.experience.level,
       professionId: character.info.professionId,
       race: character.info.race?.name ?? null,
+      // As the combat dashboard tells a caster: power points or a spell list.
+      caster:
+        !!character.power ||
+        character.skills.some((skill) => spellListSkills.includes(skill.skillId) && !!skill.specialization),
     });
   }
   const npcById = new Map(npcs.map((npc) => [npc.id, npc]));
