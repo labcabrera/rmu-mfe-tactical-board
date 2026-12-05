@@ -1,17 +1,27 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import { useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import type { Board, BoardActor, BoardGame } from '../api/board.dto';
 import type { Point } from '../board/geometry';
+import { isActionClosed } from '../combat/combat';
 import { useBoardText } from '../i18n';
-import RemoteMovementAction from './RemoteMovementAction';
+import type { RoundAction } from '../round/round';
 import { placeBoardMovement, removeBoardMovement, setBoardMovement } from './board-movement.api';
 import { canDeclareMovement, feet, landingPoint, type MovementEntry } from './movement';
 import { declareMovement } from './tactical.api';
 
-/** A click on the map the panel is waiting for: `range` draws a circle of that many feet around the token. */
-export type PickRequest = { range?: number; hint: string; onPoint(point: Point): void };
+/**
+ * A click on the map the board is waiting for: `range` draws a circle of that many feet around the token. `onPoint`
+ * returns false when the click was not what it waits for, and the wait goes on. `onCancel` runs when the user gives up.
+ */
+export type PickRequest = {
+  range?: number;
+  hint: string;
+  cancelLabel?: string;
+  onPoint(point: Point): boolean | void;
+  onCancel?(): void;
+};
 
 interface Props {
   game: BoardGame;
@@ -21,12 +31,23 @@ interface Props {
   position?: Point;
   /** The movement actions of the actor in the round. */
   entries: MovementEntry[];
+  /** Its other actions of the round (workspace spec 107), each with the name the list shows. */
+  actions: { action: RoundAction; label: ReactNode }[];
   /** Base movement rate of the actor, in feet. */
   bmr?: number;
   /** Whether the user acts in the game; Tactical still decides on each actor. */
   canAct: boolean;
   picking: boolean;
-  onPick(request: PickRequest | null): void;
+  /** What the button that gives up the pending click says. */
+  cancelPickLabel?: string;
+  onPick(request: PickRequest): void;
+  onCancelPick(): void;
+  /** Opens the action in the resolution dialog of the combat dashboard. */
+  onOpenAction(actionId: string): void;
+  /** Opens the action palette of the combat dashboard, hanging from the element. */
+  onDeclare(anchor: HTMLElement): void;
+  /** The combat of rmu-mfe-tactical could not be loaded: nothing is declared or resolved here. */
+  combatUnavailable: boolean;
   onBoard(board: Board): void;
   onActionsChanged(): Promise<void>;
   /** The pace circles are drawn around the actor: the panel says what they are. */
@@ -35,9 +56,9 @@ interface Props {
 }
 
 /**
- * Movement of the selected actor (workspace spec 106): declare it with a destination, resolve it with the form of the
- * combat dashboard and see the token cover the distance Tactical gives. The rules stay in Tactical; the board only
- * knows where the movement goes and where it ended.
+ * The actions of the selected actor in the round. A movement (workspace spec 106) is declared with a destination and its
+ * token covers the distance Tactical gives; every action (workspace spec 107) is declared with the palette of the combat
+ * dashboard and resolved in its dialog. The rules stay in Tactical; the board only knows where things are.
  */
 const MovementPanel = ({
   game,
@@ -45,10 +66,16 @@ const MovementPanel = ({
   actor,
   position,
   entries,
+  actions,
   bmr,
   canAct,
   picking,
+  cancelPickLabel,
   onPick,
+  onCancelPick,
+  onOpenAction,
+  onDeclare,
+  combatUnavailable,
   onBoard,
   onActionsChanged,
   pacesShown,
@@ -58,8 +85,7 @@ const MovementPanel = ({
   const notify = useNotify();
   const t = useBoardText();
   const [busy, setBusy] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-  // The callbacks of the remote form run later: they need the board as it is then.
+  // The clicks on the map arrive later: they need the board as it is then.
   const boardRef = useRef(board);
   boardRef.current = board;
 
@@ -91,7 +117,7 @@ const MovementPanel = ({
             // Declared in Tactical even when the board could not keep its destination.
             await onActionsChanged();
           }
-          setOpenId(action.id);
+          onOpenAction(action.id);
         }),
     });
   }
@@ -134,27 +160,6 @@ const MovementPanel = ({
   const undo = (entry: MovementEntry) =>
     void run(async () => onBoard(await removeBoardMovement(game.id, entry.action.id, auth)));
 
-  function handleResolved(action: { id: string; movement: { calculated: { distance: number } | null } | null }) {
-    void run(async () => {
-      await onActionsChanged();
-      const movement = boardRef.current.movements?.find((each) => each.actionId === action.id);
-      if (!movement || movement.to) return;
-      const distance = action.movement?.calculated?.distance ?? 0;
-      if (distance > 0) await placeAt(action.id, distance, movement);
-      else onBoard(await removeBoardMovement(game.id, action.id, auth));
-    });
-  }
-
-  function handleDeleted(actionId: string) {
-    void run(async () => {
-      setOpenId(null);
-      if (boardRef.current.movements?.some((each) => each.actionId === actionId)) {
-        onBoard(await removeBoardMovement(game.id, actionId, auth));
-      }
-      await onActionsChanged();
-    });
-  }
-
   const disabled = busy || picking;
   const mayMove = phase !== null && canDeclareMovement(entries, phase, false);
   const mayMoveFree = phase !== null && canDeclareMovement(entries, phase, true);
@@ -176,10 +181,42 @@ const MovementPanel = ({
         </Typography>
       )}
 
+      {actions.length > 0 && (
+        <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1.5 }}>
+          {actions.map(({ action, label }) => (
+            <Box component="li" key={action.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
+              <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, flex: 1, minWidth: 110 }}>
+                  {label}
+                  {' · '}
+                  {t('board-phase', { phase: action.phaseStart })}
+                </Typography>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color={isActionClosed(action) ? 'default' : 'warning'}
+                  label={t(isActionClosed(action) ? 'board-action-closed' : 'board-action-open')}
+                />
+                <Button
+                  size="small"
+                  variant={isActionClosed(action) || !canAct ? 'text' : 'contained'}
+                  disabled={disabled || combatUnavailable}
+                  onClick={() => onOpenAction(action.id)}
+                >
+                  {t(isActionClosed(action) || !canAct ? 'board-move-details' : 'board-move-resolve')}
+                </Button>
+              </Stack>
+            </Box>
+          ))}
+        </Stack>
+      )}
+
       {entries.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          {t('board-move-none')}
-        </Typography>
+        actions.length === 0 && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {t('board-move-none')}
+          </Typography>
+        )
       ) : (
         <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1.5 }}>
           {entries.map((entry) => {
@@ -209,11 +246,11 @@ const MovementPanel = ({
                       <>
                         <Button
                           size="small"
-                          variant={openId === action.id ? 'outlined' : 'contained'}
-                          disabled={disabled}
-                          onClick={() => setOpenId(openId === action.id ? null : action.id)}
+                          variant="contained"
+                          disabled={disabled || combatUnavailable}
+                          onClick={() => onOpenAction(action.id)}
                         >
-                          {t(openId === action.id ? 'board-move-close-form' : 'board-move-resolve')}
+                          {t('board-move-resolve')}
                         </Button>
                         {position && (
                           <Button size="small" disabled={disabled} onClick={() => changeDestination(entry)}>
@@ -235,10 +272,10 @@ const MovementPanel = ({
                     {state !== 'open' && (
                       <Button
                         size="small"
-                        disabled={disabled}
-                        onClick={() => setOpenId(openId === action.id ? null : action.id)}
+                        disabled={disabled || combatUnavailable}
+                        onClick={() => onOpenAction(action.id)}
                       >
-                        {t(openId === action.id ? 'board-move-close-form' : 'board-move-details')}
+                        {t('board-move-details')}
                       </Button>
                     )}
                   </Stack>
@@ -249,9 +286,29 @@ const MovementPanel = ({
         </Stack>
       )}
 
+      {combatUnavailable && (
+        <Alert
+          severity="warning"
+          sx={{ mt: 1.5 }}
+          action={
+            <Button color="inherit" onClick={onOpenDashboard}>
+              {t('board-back-to-game')}
+            </Button>
+          }
+        >
+          {t('board-move-form-unavailable')}
+        </Alert>
+      )}
       {canDeclare && (
         <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-          <Button variant="contained" disabled={disabled || !mayMove} onClick={() => declare(false)}>
+          <Button
+            variant="contained"
+            disabled={disabled || combatUnavailable}
+            onClick={(event) => onDeclare(event.currentTarget)}
+          >
+            {t('board-action-declare')}
+          </Button>
+          <Button variant="outlined" disabled={disabled || !mayMove} onClick={() => declare(false)}>
             {t('board-move-declare')}
           </Button>
           <Button variant="outlined" disabled={disabled || !mayMoveFree} onClick={() => declare(true)}>
@@ -265,38 +322,14 @@ const MovementPanel = ({
         </Typography>
       )}
       {picking && (
-        <Button sx={{ mt: 1 }} onClick={() => onPick(null)}>
-          {t('board-move-cancel-pick')}
+        <Button sx={{ mt: 1 }} onClick={onCancelPick}>
+          {cancelPickLabel ?? t('board-move-cancel-pick')}
         </Button>
       )}
       {canAct && !canDeclare && position && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
           {t('board-move-not-in-phase')}
         </Typography>
-      )}
-
-      {openId && entries.some((entry) => entry.action.id === openId) && (
-        <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
-          <RemoteMovementAction
-            key={openId}
-            gameId={game.id}
-            actionId={openId}
-            onResolved={handleResolved}
-            onDeleted={() => handleDeleted(openId)}
-            fallback={
-              <Alert
-                severity="warning"
-                action={
-                  <Button color="inherit" onClick={onOpenDashboard}>
-                    {t('board-back-to-game')}
-                  </Button>
-                }
-              >
-                {t('board-move-form-unavailable')}
-              </Alert>
-            }
-          />
-        </Box>
       )}
     </Paper>
   );

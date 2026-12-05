@@ -22,6 +22,10 @@ export type BoardToken = {
   imageUrl?: string;
   color?: string;
   turn?: boolean;
+  /** Out of the fight: drawn faded. */
+  down?: boolean;
+  /** Target of an open attack of the selected token: a ring in the color of the attacks. */
+  targeted?: boolean;
   /** Reach of its melee attacks, in feet: a shaded zone around the token. */
   engagement?: number;
 };
@@ -30,18 +34,31 @@ type Token = BoardToken;
 export type BoardRange = { radius: number; label: string };
 
 /** A movement drawn on the board: an arrow to where it goes while `pending`, the trail it left once done. */
-export type BoardPath = { id: string; from: Point; to: Point; pending: boolean; color?: string };
+export type BoardPath = {
+  id: string;
+  from: Point;
+  to: Point;
+  pending: boolean;
+  color?: string;
+  /** An attack keeps its color while pending and ends at the edge of the target token. */
+  kind?: 'attack';
+};
 
 function drawPath(ctx: CanvasRenderingContext2D, path: BoardPath, scale: number) {
   const fromX = path.from.x * pixelsPerFoot;
   const fromY = path.from.y * pixelsPerFoot;
-  const toX = path.to.x * pixelsPerFoot;
-  const toY = path.to.y * pixelsPerFoot;
-  const length = Math.hypot(toX - fromX, toY - fromY);
-  if (length < 1) return;
+  const centerX = path.to.x * pixelsPerFoot;
+  const centerY = path.to.y * pixelsPerFoot;
+  const full = Math.hypot(centerX - fromX, centerY - fromY);
+  if (full < 1) return;
+  // An attack stops at the token it strikes, so its head is not under it.
+  const trim = path.kind === 'attack' ? Math.min(tokenRadius + 4, full / 2) : 0;
+  const toX = centerX - ((centerX - fromX) / full) * trim;
+  const toY = centerY - ((centerY - fromY) / full) * trim;
+  const length = full - trim;
   ctx.save();
   ctx.globalAlpha = path.pending ? 0.95 : 0.55;
-  ctx.strokeStyle = path.pending ? accent : (path.color ?? '#c8c4ac');
+  ctx.strokeStyle = path.pending && path.kind !== 'attack' ? accent : (path.color ?? '#c8c4ac');
   ctx.fillStyle = ctx.strokeStyle;
   ctx.lineWidth = (path.pending ? 2.5 : 2) / scale;
   if (path.pending) ctx.setLineDash([8 / scale, 6 / scale]);
@@ -50,7 +67,7 @@ function drawPath(ctx: CanvasRenderingContext2D, path: BoardPath, scale: number)
   ctx.lineTo(toX, toY);
   ctx.stroke();
   ctx.setLineDash([]);
-  if (path.pending) {
+  if (path.pending || path.kind === 'attack') {
     const head = Math.min(14 / scale, length / 2);
     const angle = Math.atan2(toY - fromY, toX - fromX);
     ctx.beginPath();
@@ -71,6 +88,7 @@ const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
 const turnColor = '#f0a83a';
+const attackColor = '#e5484d';
 /** Slowest pace first: cool to warm. */
 const rangeColors = ['#8fb7c9', '#9ccf9a', '#d8d48a', '#e9bd73', '#e59a66', '#e07a6a'];
 
@@ -133,6 +151,7 @@ function drawToken(
   const x = token.position.x * pixelsPerFoot;
   const y = token.position.y * pixelsPerFoot;
   ctx.save();
+  if (token.down) ctx.globalAlpha = 0.45;
   ctx.translate(x, y);
   ctx.beginPath();
   ctx.arc(0, 2, tokenRadius + 5, 0, Math.PI * 2);
@@ -159,6 +178,13 @@ function drawToken(
   ctx.strokeStyle = selected ? accent : '#c8c4ac';
   ctx.lineWidth = selected ? 4 : 2;
   ctx.stroke();
+  if (token.targeted) {
+    ctx.beginPath();
+    ctx.arc(0, 0, tokenRadius + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = attackColor;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
   if (token.turn) {
     ctx.beginPath();
     ctx.arc(0, 0, tokenRadius + 6, 0, Math.PI * 2);
@@ -263,7 +289,7 @@ export function GameBoard({
       for (const token of tokens) {
         if (!token.engagement) continue;
         ctx.beginPath();
-        ctx.arc(token.position.x * pixelsPerFoot, token.position.y * pixelsPerFoot, token.engagement * pixelsPerFoot, 0, Math.PI * 2);
+        ctx.arc(token.position.x * pixelsPerFoot, token.position.y * pixelsPerFoot, tokenRadius + token.engagement * pixelsPerFoot, 0, Math.PI * 2);
         ctx.globalAlpha = 0.16;
         ctx.fillStyle = token.color ?? '#c8c4ac';
         ctx.fill();

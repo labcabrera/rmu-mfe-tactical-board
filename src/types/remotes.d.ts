@@ -1,19 +1,35 @@
-// Contract of the module rmu-mfe-tactical exposes (its src/exposed/MovementAction.tsx). Module Federation does not
+// Contract of the module rmu-mfe-tactical exposes (its src/exposed/BoardCombat.tsx). Module Federation does not
 // check it at build time: keep both in step.
-declare module 'tactical/MovementAction' {
+declare module 'tactical/BoardCombat' {
   import type { FC } from 'react';
 
-  export type ResolvedMovementAction = {
+  /** What the board reads of an action the remote hands back. */
+  export type RemoteAction = {
     id: string;
     actorId: string;
-    movement: { calculated: { distance: number } | null } | null;
+    actionType: string;
+    status: string;
+    movement?: { calculated?: { distance: number } | null } | null;
   };
 
-  const MovementAction: FC<{
+  const BoardCombat: FC<{
     gameId: string;
-    actionId: string;
-    onResolved?: (action: ResolvedMovementAction) => void;
-    onDeleted?: () => void;
+    /** Where the step buttons of the round are rendered. */
+    stepsContainer?: HTMLElement | null;
+    /** The actor whose action palette is open, and the element it hangs from. */
+    declare?: { actorId: string; anchorEl: HTMLElement | null } | null;
+    onDeclareClose: () => void;
+    onDeclared: (action: RemoteAction) => void;
+    /** The action open in the resolution dialog. */
+    actionId?: string | null;
+    /** Feet from the actor of the open action to every other one, and the target clicked on the board. */
+    targeting?: { distances: Record<string, number>; targetId?: string | null } | null;
+    onActionClose: () => void;
+    onActionChanged?: (action: RemoteAction) => void;
+    /** The game, the round or its actions changed in the remote. */
+    onChanged: () => void;
+    /** Bump it after changing the combat outside the remote. */
+    refreshToken?: number;
   }>;
-  export default MovementAction;
+  export default BoardCombat;
 }

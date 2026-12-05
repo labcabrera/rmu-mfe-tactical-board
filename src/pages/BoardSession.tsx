@@ -31,13 +31,14 @@ import {
 } from '../board/boardScenery';
 import { actorColors } from '../board/deployment';
 import { clampToBoard, type BoardDimensions, type Point } from '../board/geometry';
+import RemoteBoardCombat from '../combat/RemoteBoardCombat';
+import { actorAt, attackLines, distancesFrom, isActionClosed, isAttack } from '../combat/combat';
 import { useBoardText } from '../i18n';
 import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
-import { feet, movementEntries, paceRanges } from '../movement/movement';
-import RoundControls from '../round/RoundControls';
+import { placeBoardMovement, removeBoardMovement } from '../movement/board-movement.api';
+import { feet, landingPoint, movementEntries, paceRanges } from '../movement/movement';
 import {
   isDown,
-  missingInitiatives,
   phaseDeclarations,
   sortActors,
   type ActorProfile,
@@ -105,6 +106,8 @@ function useRemainingHeight() {
 const engagementKey = 'rmu.tactical-board.engagement';
 const pacesKey = 'rmu.tactical-board.paces';
 const pathsKey = 'rmu.tactical-board.paths';
+const attacksKey = 'rmu.tactical-board.attacks';
+const attackColor = '#e5484d';
 
 function readFlag(key: string, fallback: boolean): boolean {
   try {
@@ -157,6 +160,18 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [showPaths, setShowPaths] = useState(() => readFlag(pathsKey, true));
   const [viewMenu, setViewMenu] = useState<HTMLElement | null>(null);
   const [pick, setPick] = useState<PickRequest | null>(null);
+  // Combat (workspace spec 107): what the remote of rmu-mfe-tactical has open, and where its step buttons go.
+  const [declaring, setDeclaring] = useState<{ actorId: string; anchorEl: HTMLElement | null } | null>(null);
+  const [openAction, setOpenAction] = useState<{
+    id: string;
+    targeting: { distances: Record<string, number>; targetId?: string | null } | null;
+  } | null>(null);
+  const [stepsContainer, setStepsContainer] = useState<HTMLElement | null>(null);
+  const [combatToken, setCombatToken] = useState(0);
+  const [combatUnavailable, setCombatUnavailable] = useState(false);
+  const [showAttacks, setShowAttacks] = useState(() => readFlag(attacksKey, true));
+  const boardRef = useRef(board);
+  boardRef.current = board;
 
   // The stored board is the layout shown, unless it is being edited: a movement or another session changed it.
   useEffect(() => {
@@ -210,6 +225,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       onRefresh(true);
       // Initiatives and actions declared in the combat dashboard meanwhile.
       void reloadActions();
+      setCombatToken((token) => token + 1);
     };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -220,6 +236,19 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   }, [editing, onRefresh, reloadActions]);
 
   const colors = useMemo(() => actorColors(game.actors, sides), [game.actors, sides]);
+  const downActors = useMemo(() => new Set(roundActors.filter(isDown).map((actor) => actor.actorId)), [roundActors]);
+  // The targets of the open attacks of the selected actor get a ring.
+  const selectedId = selection?.type === 'character' ? selection.id : null;
+  const targetedActors = useMemo(
+    () =>
+      new Set(
+        (roundActions ?? [])
+          .filter((action) => action.actorId === selectedId && isAttack(action) && !isActionClosed(action))
+          .flatMap((action) => (action.attacks ?? []).map((attack) => attack.modifiers?.targetId ?? ''))
+          .filter(Boolean)
+      ),
+    [roundActions, selectedId]
+  );
   const actions = useMemo(
     () => roundActions && roundActions.filter((action) => action.actionType === 'movement'),
     [roundActions]
@@ -259,12 +288,24 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 position,
                 color: colors.get(actor.id),
                 turn: !editing && declarations?.get(actor.id) === 'turn',
+                down: downActors.has(actor.id),
+                targeted: !editing && targetedActors.has(actor.id),
                 engagement: !editing && showEngagement ? (engagement.get(actor.id) ?? undefined) : undefined,
               },
             ]
           : [];
       }),
-    [game.actors, layout.positions, colors, declarations, editing, engagement, showEngagement]
+    [
+      game.actors,
+      layout.positions,
+      colors,
+      declarations,
+      editing,
+      engagement,
+      showEngagement,
+      downActors,
+      targetedActors,
+    ]
   );
   const unplaced = game.actors.filter((actor) => !layout.positions[actor.id]);
   const selectedActor = selection?.type === 'character' ? actorsById.get(selection.id) : undefined;
@@ -299,6 +340,83 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
         color: colors.get(movement.actorId),
       }));
   }, [actions, board.movements, game.round, colors]);
+  const attackPaths = useMemo<BoardPath[]>(
+    () =>
+      attackLines(roundActions ?? [], layout.positions).map((line) => ({
+        id: line.id,
+        from: layout.positions[line.actorId],
+        to: layout.positions[line.targetId],
+        pending: !line.done,
+        color: attackColor,
+        kind: 'attack',
+      })),
+    [roundActions, layout.positions]
+  );
+  const shownPaths = [...(showPaths ? paths : []), ...(showAttacks ? attackPaths : [])];
+
+  /** Opens an action in the dialog of the dashboard; an attack goes with the distances the board measures. */
+  function openInDialog(action: { id: string; actorId: string }, targetId?: string) {
+    setPick(null);
+    setOpenAction({
+      id: action.id,
+      targeting: { distances: distancesFrom(action.actorId, layout.positions), targetId: targetId ?? null },
+    });
+  }
+
+  function openActionById(actionId: string) {
+    const action = roundActions?.find((each) => each.id === actionId);
+    openInDialog(action ?? { id: actionId, actorId: selectedId ?? '' });
+  }
+
+  /** Declared with the palette: an attack first asks for its target on the board (decision 5), the rest open at once. */
+  function handleDeclared(action: { id: string; actorId: string; actionType: string }) {
+    setDeclaring(null);
+    void reloadActions();
+    const attack = action.actionType === 'melee_attack' || action.actionType === 'ranged_attack';
+    if (!attack || !layout.positions[action.actorId]) {
+      // A movement waits for its destination in the panel.
+      if (action.actionType !== 'movement') openInDialog(action);
+      return;
+    }
+    setPick({
+      hint: t('board-attack-hint-target', { name: actorsById.get(action.actorId)?.name }),
+      cancelLabel: t('board-attack-choose-in-dialog'),
+      onPoint: (point) => {
+        const targetId = actorAt(point, layout.positions, action.actorId);
+        if (!targetId) return false;
+        openInDialog(action, targetId);
+      },
+      onCancel: () => openInDialog(action),
+    });
+  }
+
+  /** A movement resolved in the dialog: its token covers the distance towards the destination (workspace spec 106). */
+  async function handleActionChanged(action: {
+    id: string;
+    actionType: string;
+    status: string;
+    movement?: { calculated?: { distance: number } | null } | null;
+  }) {
+    if (action.actionType !== 'movement' || action.status !== 'completed') return;
+    const current = boardRef.current;
+    const movement = current.movements?.find((each) => each.actionId === action.id);
+    if (!movement || movement.to) return;
+    const distance = action.movement?.calculated?.distance ?? 0;
+    try {
+      if (distance > 0) {
+        const to = landingPoint(movement.from, movement.destination, distance, current.dimensions);
+        onBoard(await placeBoardMovement(game.id, action.id, to, authRef.current));
+      } else onBoard(await removeBoardMovement(game.id, action.id, authRef.current));
+    } catch (error) {
+      notify.error(error);
+    }
+  }
+
+  function cancelPick() {
+    const cancelled = pick;
+    setPick(null);
+    cancelled?.onCancel?.();
+  }
 
   function select(next: BoardSelection | null) {
     setSelection(next);
@@ -439,6 +557,20 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
 
   const phase = /^phase_(\d+)$/.exec(game.phase)?.[1];
 
+  /** "Melee Attack → Glunk": the type of the action as the dashboard names it, and the targets of an attack. */
+  const actionName = (action: RoundAction) => {
+    const targets = [
+      ...new Set(
+        (action.attacks ?? [])
+          .map((attack) => actorsById.get(attack.modifiers?.targetId ?? '')?.name)
+          .filter((name): name is string => !!name)
+      ),
+    ];
+    const name = commonText(action.actionType, { defaultValue: action.actionType });
+    const label = targets.length > 0 ? `${name} → ${targets.join(', ')}` : name;
+    return action.freeAction ? `${t('board-action-free')} · ${label}` : label;
+  };
+
   /** Level, profession and race of a character, category and level of an NPC; the faction when they are not known. */
   const actorSummary = (actor: BoardActor) => {
     const profile = profiles.get(actor.id);
@@ -552,21 +684,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           </>
         ) : (
           <>
-            {canEdit && game.status === 'in_progress' && (
-              <RoundControls
-                game={game}
-                missingInitiatives={missingInitiatives(roundActors).length}
-                withoutAction={
-                  [...(declarations?.values() ?? [])].filter((declaration) => declaration !== 'declared').length
-                }
-                openMovements={entries.filter(({ state }) => state === 'open' || state === 'to-place').length}
-                onAdvanced={() => {
-                  // Rolling the initiatives changes neither the phase nor the board: the round is read again here.
-                  onRefresh(true);
-                  void reloadActions();
-                }}
-              />
-            )}
+            {/* The step buttons of the combat dashboard are rendered here by its remote. */}
+            <Box ref={setStepsContainer} sx={{ display: 'contents' }} />
             {canEdit && (
               <Button
                 variant="contained"
@@ -630,6 +749,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 <Checkbox edge="start" size="small" checked={showPaths} tabIndex={-1} disableRipple />
                 <ListItemText primary={t('board-view-paths')} secondary={t('board-view-paths-help')} />
               </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showAttacks}
+                onClick={() => {
+                  writeFlag(attacksKey, !showAttacks);
+                  setShowAttacks(!showAttacks);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showAttacks} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-attacks')} secondary={t('board-view-attacks-help')} />
+              </MenuItem>
             </Menu>
           </>
         )}
@@ -662,13 +792,13 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             board={layout.dimensions}
             tokens={tokens}
             scenery={layout.scenery}
-            paths={editing || !showPaths ? undefined : paths}
+            paths={editing ? undefined : shownPaths}
             ranges={editing || !showPaces || pick?.range !== undefined ? undefined : ranges}
             movementRange={editing ? undefined : pick?.range}
             pickingDestination={!editing && !!pick}
             onDestination={(point) => {
-              pick?.onPoint(point);
-              setPick(null);
+              // A click that is not what the request waits for keeps it waiting.
+              if (pick?.onPoint(point) !== false) setPick((current) => (current === pick ? null : current));
             }}
             editor={
               editing
@@ -821,12 +951,24 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   actor={selectedActor}
                   position={layout.positions[selectedActor.id]}
                   entries={entries.filter((entry) => entry.action.actorId === selectedActor.id)}
+                  actions={(roundActions ?? [])
+                    .filter((action) => action.actorId === selectedActor.id && action.actionType !== 'movement')
+                    .sort((a, b) => a.phaseStart - b.phaseStart)
+                    .map((action) => ({ action, label: actionName(action) }))}
                   bmr={rates.get(selectedActor.id)}
                   canAct={canAct}
                   picking={!!pick}
+                  cancelPickLabel={pick?.cancelLabel}
                   onPick={setPick}
+                  onCancelPick={cancelPick}
+                  onOpenAction={openActionById}
+                  onDeclare={(anchorEl) => setDeclaring({ actorId: selectedActor.id, anchorEl })}
+                  combatUnavailable={combatUnavailable}
                   onBoard={onBoard}
-                  onActionsChanged={reloadActions}
+                  onActionsChanged={async () => {
+                    await reloadActions();
+                    setCombatToken((token) => token + 1);
+                  }}
                   pacesShown={showPaces}
                   onOpenDashboard={onBack}
                 />
@@ -887,6 +1029,25 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           )}
         </Stack>
       </Box>
+      {!editing && !combatUnavailable && (
+        <RemoteBoardCombat
+          gameId={game.id}
+          stepsContainer={stepsContainer}
+          declare={declaring}
+          onDeclareClose={() => setDeclaring(null)}
+          onDeclared={handleDeclared}
+          actionId={openAction?.id ?? null}
+          targeting={openAction?.targeting ?? null}
+          onActionClose={() => setOpenAction(null)}
+          onActionChanged={(action) => void handleActionChanged(action)}
+          onChanged={() => {
+            onRefresh(true);
+            void reloadActions();
+          }}
+          refreshToken={combatToken}
+          onFailed={() => setCombatUnavailable(true)}
+        />
+      )}
     </Box>
   );
 };

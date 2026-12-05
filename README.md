@@ -4,7 +4,7 @@ The visual board of a tactical game of [RMU Engine](https://github.com/labcabrer
 
 The layout (board size, token positions and scenery) is stored by [`rmu-api-tactical-board`](https://github.com/labcabrera/rmu-api-tactical-board). The first time the game master opens the board of a game, every actor is deployed by sides and saved. The game master edits and saves the layout; the other participants see it read-only.
 
-Movement is played on the board (workspace spec 106): select a token, choose **Move** and click its destination, then resolve it with the movement form of the combat dashboard. That form is not copied here: `rmu-mfe-tactical` exposes it through Module Federation (`tactical/MovementAction`) and the board loads it at runtime. The token covers the distance Tactical gives, in a straight line. Everything on the board is measured in feet.
+Movement and combat are played on the board (workspace specs 106 and 107): select a token and choose **Move** with a click on its destination, or **Declare action** for anything else; after declaring an attack, click its target. Actions are resolved in the dialog of the combat dashboard, which gets from the board the distance to every other token. Those screens are not copied here: `rmu-mfe-tactical` exposes them through Module Federation as one module (`tactical/BoardCombat`: action palette, resolution dialog and the step buttons of the round) and the board loads it at runtime. The token covers the distance Tactical gives, in a straight line. Everything on the board is measured in feet.
 
 The repository also holds a **standalone prototype** with simulated data (`prototype/`), used to explore how players declare and resolve actions from the board. Only the development server serves it.
 

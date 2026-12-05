@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  engagementRange,
-  missingInitiatives,
-  nextStep,
-  phaseDeclarations,
-  sortActors,
-  type RoundAction,
-  type RoundActor,
-} from './round';
+import { engagementRange, phaseDeclarations, sortActors, type RoundAction, type RoundActor } from './round';
 
 const actor = (actorId: string, initiative: number | null, patch: Partial<RoundActor> = {}): RoundActor => ({
   actorId,
@@ -96,13 +88,6 @@ describe('engagementRange', () => {
   });
 });
 
-describe('missingInitiatives', () => {
-  it('lists the actors able to roll that have not', () => {
-    const actors = [actor('a', null), actor('b', 12), actor('c', null, { effects: [{ status: 'dead' }] })];
-    expect(missingInitiatives(actors).map(({ actorId }) => actorId)).toEqual(['a']);
-  });
-});
-
 describe('sortActors', () => {
   const actors = [
     { id: 'b', name: 'Bera' },
@@ -121,14 +106,5 @@ describe('sortActors', () => {
       ['c', 15],
     ]);
     expect(sortActors(actors, 'initiative', initiatives).map(({ id }) => id)).toEqual(['c', 'a', 'b']);
-  });
-});
-
-describe('nextStep', () => {
-  it('follows the round: initiative, four phases, upkeep and the next round', () => {
-    expect(nextStep('declare_initiative', 1)).toEqual({ kind: 'phase', phase: 1 });
-    expect(nextStep('phase_2', 1)).toEqual({ kind: 'phase', phase: 3 });
-    expect(nextStep('phase_4', 1)).toEqual({ kind: 'upkeep' });
-    expect(nextStep('upkeep', 1)).toEqual({ kind: 'round', round: 2 });
   });
 });

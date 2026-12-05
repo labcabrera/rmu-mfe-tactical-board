@@ -11,6 +11,8 @@ export type RoundAction = {
   phaseEnd?: number | null;
   status: string;
   movement: { calculated: { distance: number } | null } | null;
+  /** The weapons of an attack, each with its target. */
+  attacks?: { modifiers?: { targetId?: string } }[];
 };
 
 export type RoundActor = {
@@ -96,10 +98,6 @@ export function phaseDeclarations(
   return result;
 }
 
-/** Actors that roll initiative (able to, and not flatfooted) and have not done it. */
-export const missingInitiatives = (actors: RoundActor[]): RoundActor[] =>
-  actors.filter((actor) => actor.initiative === null && !isDown(actor) && !hasEffect(actor, ['flatfooted']));
-
 /** By name, or by initiative from the highest; actors without one go last, by name. */
 export function sortActors<T extends { id: string; name: string }>(
   actors: T[],
@@ -110,14 +108,4 @@ export function sortActors<T extends { id: string; name: string }>(
   if (sort === 'name') return actors.slice().sort(byName);
   const of = (actor: T) => initiatives.get(actor.id) ?? Number.NEGATIVE_INFINITY;
   return actors.slice().sort((a, b) => of(b) - of(a) || byName(a, b));
-}
-
-export type NextStep = { kind: 'phase'; phase: number } | { kind: 'upkeep' } | { kind: 'round'; round: number };
-
-/** What starting the next step of the game does, as the main button of the combat dashboard. */
-export function nextStep(phase: string, round: number): NextStep {
-  if (phase === 'declare_initiative') return { kind: 'phase', phase: 1 };
-  if (phase === 'upkeep') return { kind: 'round', round: round + 1 };
-  const current = Number(/^phase_(\d+)$/.exec(phase)?.[1] ?? 4);
-  return current >= 4 ? { kind: 'upkeep' } : { kind: 'phase', phase: current + 1 };
 }
