@@ -104,6 +104,7 @@ function useRemainingHeight() {
 
 const engagementKey = 'rmu.tactical-board.engagement';
 const pacesKey = 'rmu.tactical-board.paces';
+const pathsKey = 'rmu.tactical-board.paths';
 
 function readFlag(key: string, fallback: boolean): boolean {
   try {
@@ -153,6 +154,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   // What the board draws besides the layout: chosen in the View menu and kept in this browser.
   const [showEngagement, setShowEngagement] = useState(() => readFlag(engagementKey, true));
   const [showPaces, setShowPaces] = useState(() => readFlag(pacesKey, true));
+  const [showPaths, setShowPaths] = useState(() => readFlag(pathsKey, true));
   const [viewMenu, setViewMenu] = useState<HTMLElement | null>(null);
   const [pick, setPick] = useState<PickRequest | null>(null);
 
@@ -617,6 +619,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 <Checkbox edge="start" size="small" checked={showPaces} tabIndex={-1} disableRipple />
                 <ListItemText primary={t('board-view-paces')} secondary={t('board-view-paces-help')} />
               </MenuItem>
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={showPaths}
+                onClick={() => {
+                  writeFlag(pathsKey, !showPaths);
+                  setShowPaths(!showPaths);
+                }}
+              >
+                <Checkbox edge="start" size="small" checked={showPaths} tabIndex={-1} disableRipple />
+                <ListItemText primary={t('board-view-paths')} secondary={t('board-view-paths-help')} />
+              </MenuItem>
             </Menu>
           </>
         )}
@@ -649,7 +662,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             board={layout.dimensions}
             tokens={tokens}
             scenery={layout.scenery}
-            paths={editing ? undefined : paths}
+            paths={editing || !showPaths ? undefined : paths}
             ranges={editing || !showPaces || pick?.range !== undefined ? undefined : ranges}
             movementRange={editing ? undefined : pick?.range}
             pickingDestination={!editing && !!pick}
