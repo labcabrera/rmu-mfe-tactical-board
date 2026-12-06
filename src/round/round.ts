@@ -159,46 +159,22 @@ export function phaseDeclarations(
   return result;
 }
 
-const PHASES = 4;
 const closedStatuses = ['completed', 'interrupted', 'expired', 'carried'];
 const isOpen = (action: RoundAction) => !closedStatuses.includes(action.status);
-const isFreeMovement = (action: RoundAction) => action.actionType === 'movement' && action.freeAction;
 
-/** Action points of a phase not used yet, as the combat dashboard counts them (`ap-service.ts`). */
-function apFreeInPhase(actor: RoundActor, actions: RoundAction[], phase: number): number {
-  const capacity = actor.apCapacity?.length ? (actor.apCapacity[phase - 1] ?? 0) : 1;
-  const used = actor.apLedger
-    ? actor.apLedger
-        .filter((entry) => entry.phase === phase && entry.kind !== 'lost')
-        .reduce((sum, entry) => sum + entry.ap, 0)
-    : // Without a ledger: one point for each action that takes the phase.
-      actions.filter((action) => action.actorId === actor.actorId && !action.freeAction && takesPhase(action, phase))
-        .length;
-  return Math.max(0, capacity - used);
-}
-
-/** What the mark over a token says of its actor in a phase (workspace spec 109). */
-export type ActionMarker = 'available' | 'acting' | 'done';
+/** What the mark over a token says of the actions of its actor in the round (workspace spec 109). */
+export type ActionMarker = 'none' | 'acting' | 'done';
 
 /**
- * The action mark of each actor in a phase: `acting` with an open action that takes the phase, `available` with action
- * points left in it, `done` with none in it but some in the rest of the round. No entry for whoever cannot act or has
- * nothing left in the round. A free movement takes no action points and does not count.
+ * The action mark of each actor: `none` without an action declared in the round, `acting` with one that is not resolved
+ * yet, `done` with every one it declared resolved. No entry for whoever cannot act in the phase.
  */
 export function actionMarkers(actors: RoundActor[], actions: RoundAction[], phase: number): Map<string, ActionMarker> {
   const result = new Map<string, ActionMarker>();
   for (const actor of actors) {
     if (cannotActInPhase(actor, phase)) continue;
-    const own = actions.filter((action) => action.actorId === actor.actorId && !isFreeMovement(action));
-    if (own.some((action) => isOpen(action) && takesPhase(action, phase))) {
-      result.set(actor.actorId, 'acting');
-    } else if (apFreeInPhase(actor, own, phase) > 0) {
-      result.set(actor.actorId, 'available');
-    } else {
-      let later = 0;
-      for (let next = phase + 1; next <= PHASES; next++) later += apFreeInPhase(actor, own, next);
-      if (later > 0) result.set(actor.actorId, 'done');
-    }
+    const own = actions.filter((action) => action.actorId === actor.actorId);
+    result.set(actor.actorId, own.length === 0 ? 'none' : own.some(isOpen) ? 'acting' : 'done');
   }
   return result;
 }
