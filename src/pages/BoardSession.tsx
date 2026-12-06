@@ -1194,16 +1194,19 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                         : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
-          {/* The stack of actions and the action bar share the lower edge of the map; the zoom buttons keep the right. */}
+          {/* The stack of actions (left) and the action bar (centre) share the lower edge of the map. */}
           <Box
             sx={{
               position: 'absolute',
               left: 12,
+              // The zoom buttons keep the lower right corner.
               right: 76,
               bottom: 12,
-              display: 'flex',
-              alignItems: 'flex-end',
-              gap: 1,
+              // The bar is centred on the map while it fits beside the stack; on a narrow map it moves right, then scrolls.
+              display: 'grid',
+              gridTemplateColumns: 'minmax(auto, 1fr) minmax(0, auto) minmax(0, 1fr)',
+              alignItems: 'end',
+              columnGap: 1,
               pointerEvents: 'none',
             }}
           >

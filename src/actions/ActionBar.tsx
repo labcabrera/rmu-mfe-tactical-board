@@ -51,6 +51,7 @@ const ActionBar = ({ actorName, buttons, disabled, pick, onCancelPick, onPress }
       elevation={6}
       aria-label={t('board-bar-title', { name: actorName })}
       sx={{
+        gridColumn: 2,
         minWidth: 0,
         pointerEvents: 'auto',
         display: 'flex',

@@ -100,8 +100,9 @@ const ActionStack = ({ actorName, actions, actorNames, toMove, canDelete, busy, 
       aria-label={t('board-stack-title', { name: actorName })}
       sx={{
         // Its foot is level with the action bar beside it, and it grows upwards.
+        gridColumn: 1,
+        justifySelf: 'start',
         width: 280,
-        flexShrink: 0,
         maxWidth: '100%',
         maxHeight: '45vh',
         pointerEvents: 'auto',
