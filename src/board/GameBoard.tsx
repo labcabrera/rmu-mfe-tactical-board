@@ -127,8 +127,8 @@ const turnColor = '#f0a83a';
 const actionColors = { none: '#4c9aff', acting: turnColor, done: '#8b9198' };
 const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
 const healthBarOffset = 18;
-const flankColor = '#e3b341';
-const rearColor = '#e5484d';
+// The zone an actor threatens is a faint wash of its own color: its flanks a little stronger, its rear the strongest.
+const engagementAlpha = { front: 0.07, flank: 0.13, rear: 0.2 };
 const movementColors = { available: '#3fb950', used: '#8b9198' };
 const attackColor = '#e5484d';
 /** Slowest pace first: cool to warm. */
@@ -460,21 +460,22 @@ export function GameBoard({
         if (token.facing !== undefined) {
           // Front, flanks and rear of the actor (half the circle, 60 degrees each flank and 60 the rear).
           const front = (token.facing * Math.PI) / 180;
-          const arc = (from: number, to: number, color: string, alpha: number) => {
+          const zone = token.color ?? '#c8c4ac';
+          const arc = (from: number, to: number, alpha: number) => {
             ctx.beginPath();
             ctx.moveTo(centerX, centerY);
             ctx.arc(centerX, centerY, reach, front + from, front + to);
             ctx.closePath();
             ctx.globalAlpha = alpha;
-            ctx.fillStyle = color;
+            ctx.fillStyle = zone;
             ctx.fill();
           };
           const sixth = Math.PI / 3;
-          arc(-Math.PI / 2, Math.PI / 2, token.color ?? '#c8c4ac', 0.16);
-          arc(Math.PI / 2, Math.PI / 2 + sixth, flankColor, 0.2);
-          arc(-Math.PI / 2 - sixth, -Math.PI / 2, flankColor, 0.2);
-          arc(Math.PI / 2 + sixth, Math.PI / 2 + 2 * sixth, rearColor, 0.26);
-          ctx.globalAlpha = 0.45;
+          arc(-Math.PI / 2, Math.PI / 2, engagementAlpha.front);
+          arc(Math.PI / 2, Math.PI / 2 + sixth, engagementAlpha.flank);
+          arc(-Math.PI / 2 - sixth, -Math.PI / 2, engagementAlpha.flank);
+          arc(Math.PI / 2 + sixth, Math.PI / 2 + 2 * sixth, engagementAlpha.rear);
+          ctx.globalAlpha = 0.22;
           ctx.strokeStyle = token.color ?? '#c8c4ac';
           ctx.lineWidth = 1 / scale;
           ctx.beginPath();
@@ -488,11 +489,11 @@ export function GameBoard({
         } else {
           ctx.beginPath();
           ctx.arc(centerX, centerY, reach, 0, Math.PI * 2);
-          ctx.globalAlpha = 0.16;
+          ctx.globalAlpha = engagementAlpha.front;
           ctx.fillStyle = token.color ?? '#c8c4ac';
           ctx.fill();
         }
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.32;
         ctx.strokeStyle = token.color ?? '#c8c4ac';
         ctx.lineWidth = 1 / scale;
         ctx.stroke();
