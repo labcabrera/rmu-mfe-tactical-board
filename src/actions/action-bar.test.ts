@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoundAction, RoundActor } from '../round/round';
-import {
-  actionBar,
-  barActionState,
-  barKeyOf,
-  needsTarget,
-  shownMarks,
-  type BarInput,
-  type BarKey,
-} from './action-bar';
+import { actionBar, barActionState, barKeyOf, needsTarget, shownMarks, type BarInput, type BarKey } from './action-bar';
 
 const actor = (extra: Partial<RoundActor> = {}): RoundActor => ({
   actorId: 'a',
