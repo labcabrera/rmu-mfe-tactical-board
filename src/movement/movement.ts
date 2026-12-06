@@ -1,5 +1,4 @@
 import type { BoardMovement } from '../api/board.dto';
-import { clampToBoard, reachableDestination, type BoardDimensions, type Point } from '../board/geometry';
 import type { MovementAction } from './tactical.api';
 
 /** Statuses of an action that is over in Tactical. */
@@ -60,15 +59,6 @@ export function canDeclareMovement(entries: MovementEntry[], phase: number): boo
 }
 
 const tenth = (value: number) => Math.round(value * 10) / 10;
-
-/**
- * Where a token ends: `distance` feet from `from` in a straight line towards `destination`, or at the destination
- * when it is closer (workspace spec 106, decisions 4 and 5).
- */
-export function landingPoint(from: Point, destination: Point, distance: number, board: BoardDimensions): Point {
-  const point = clampToBoard(reachableDestination(from, destination, Math.max(0, distance)), board);
-  return { x: tenth(point.x), y: tenth(point.y) };
-}
 
 /** Feet with one decimal at most, as the combat dashboard shows them. */
 export const feet = (value: number): string => `${tenth(value)}′`;

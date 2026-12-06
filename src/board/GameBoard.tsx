@@ -7,7 +7,7 @@ import {
 import { useBoardText } from '../i18n';
 import { drawTerrain, pixelsPerFoot } from './boardDrawing';
 import {
-  clampToBoard, distanceBetween, isOnBoard, reachableDestination, type BoardDimensions, type Point,
+  clampToBoard, distanceBetween, isOnBoard, movementDrop, reachableDestination, type BoardDimensions, type Point,
 } from './geometry';
 import {
   drawScenery, hitsScenery, isSceneryKind, sceneryDragType, type BoardSelection, type Scenery, type SceneryKind,
@@ -121,7 +121,12 @@ type PointerGesture = {
   last: Point;
   dragging: boolean;
   target?: { selection: BoardSelection; offset: Point };
+  /** A token being taken to where its resolved movement ends. */
+  move?: { tokenId: string; origin: Point; distance: number; offset: Point };
 };
+
+/** A resolved movement waiting for its token to be dragged: it may end up to `distance` feet from where it is. */
+export type PendingMove = { tokenId: string; distance: number; draggable: boolean };
 
 interface EditorInteractions {
   selection: BoardSelection | null;
@@ -147,6 +152,13 @@ interface Props {
   destination?: Point;
   movementRange?: number;
   pickingDestination?: boolean;
+  /**
+   * Resolved movements to place: a circle of their distance around each token, which is dragged to where it ends. The
+   * centre of the token never leaves the circle.
+   */
+  moves?: PendingMove[];
+  /** The token was dropped; while the promise is pending it stays where it was dropped. */
+  onMoveDrop?(tokenId: string, to: Point): Promise<void>;
   /** A token was clicked, or null: the click was on anything else. */
   onSelect(id: string | null): void;
   onDestination?(point: Point): void;
@@ -306,7 +318,7 @@ function drawToken(
 
 export function GameBoard({
   board, tokens, scenery, paths, ranges, editor, selectedId, destination, movementRange, pickingDestination = false, onSelect,
-  onDestination,
+  onDestination, moves, onMoveDrop,
 }: Props) {
   const t = useBoardText();
   const mapWidth = board.width * pixelsPerFoot;
@@ -316,6 +328,8 @@ export function GameBoard({
   const [view, setView] = useState<BoardView | null>(null);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<PointerGesture | null>(null);
+  // Where the token of a resolved movement is while it is dragged, and until the board answers the drop.
+  const [moveDrag, setMoveDrag] = useState<{ tokenId: string; origin: Point; position: Point } | null>(null);
   const [startingPositions] = useState(() => tokens.map(({ position }) => position));
   const selected = tokens.find(({ id }) => id === selectedId);
   const selectedSceneryId = editor?.selection?.type === 'scenery' ? editor.selection.id : undefined;
@@ -570,11 +584,62 @@ export function GameBoard({
       ctx.restore();
     }
 
-    for (const token of tokens) {
-      if (token !== selected) drawToken(ctx, token, token.imageUrl ? images.get(token.imageUrl) : undefined, false, board, scale);
+    // Resolved movements waiting to be placed: how far each token may be taken.
+    if (!editor && moves?.length) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, mapWidth, mapHeight);
+      ctx.clip();
+      for (const move of moves) {
+        const token = tokens.find(({ id }) => id === move.tokenId);
+        if (!token) continue;
+        const origin = moveDrag?.tokenId === move.tokenId ? moveDrag.origin : token.position;
+        const centerX = origin.x * pixelsPerFoot;
+        const centerY = origin.y * pixelsPerFoot;
+        ctx.strokeStyle = accent;
+        ctx.fillStyle = '#e9bd7322';
+        ctx.lineWidth = 2 / scale;
+        ctx.setLineDash(move.draggable ? [] : [6 / scale, 5 / scale]);
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, move.distance * pixelsPerFoot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (moveDrag?.tokenId === move.tokenId) {
+          const endX = moveDrag.position.x * pixelsPerFoot;
+          const endY = moveDrag.position.y * pixelsPerFoot;
+          ctx.setLineDash([8 / scale, 6 / scale]);
+          ctx.beginPath();
+          ctx.moveTo(centerX, centerY);
+          ctx.lineTo(endX, endY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Where it started, and how far it has gone.
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, 5 / scale, 0, Math.PI * 2);
+          ctx.fillStyle = accent;
+          ctx.fill();
+          const covered = Math.round(distanceBetween(origin, moveDrag.position) * 10) / 10;
+          ctx.font = `600 ${13 / scale}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3 / scale;
+          ctx.strokeStyle = '#101410';
+          const labelY = endY - tokenRadius - 10 / scale;
+          ctx.strokeText(`${covered}′ / ${Math.round(move.distance * 10) / 10}′`, endX, labelY);
+          ctx.fillStyle = '#f5e3bd';
+          ctx.fillText(`${covered}′ / ${Math.round(move.distance * 10) / 10}′`, endX, labelY);
+        }
+      }
+      ctx.restore();
     }
-    if (selected) drawToken(ctx, selected, selected.imageUrl ? images.get(selected.imageUrl) : undefined, true, board, scale);
-  }, [view, tokens, scenery, paths, ranges, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
+
+    const shown = (token: Token) =>
+      moveDrag && !editor && token.id === moveDrag.tokenId ? { ...token, position: moveDrag.position } : token;
+    for (const token of tokens) {
+      if (token !== selected) drawToken(ctx, shown(token), token.imageUrl ? images.get(token.imageUrl) : undefined, false, board, scale);
+    }
+    if (selected) drawToken(ctx, shown(selected), selected.imageUrl ? images.get(selected.imageUrl) : undefined, true, board, scale);
+  }, [moves, moveDrag, editor, view, tokens, scenery, paths, ranges, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
 
   function pointFromClient(client: Point, canvas: HTMLCanvasElement, current: BoardView, requireInside = false) {
     const rect = canvas.getBoundingClientRect();
@@ -605,8 +670,17 @@ export function GameBoard({
       selection: hit.selection,
       offset: { x: hit.position.x - point.x, y: hit.position.y - point.y },
     } : undefined;
+    // Outside the editor, the token of a resolved movement is taken to where the movement ends.
+    const movable = !editor && !pickingDestination && !moveDrag && point && isOnBoard(point, board) ? tokenAt(point) : undefined;
+    const pending = movable && moves?.find((each) => each.draggable && each.tokenId === movable.id);
+    const move = movable && pending ? {
+      tokenId: movable.id,
+      origin: movable.position,
+      distance: pending.distance,
+      offset: { x: movable.position.x - point!.x, y: movable.position.y - point!.y },
+    } : undefined;
     event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { id: event.pointerId, last, dragging: false, target };
+    gesture.current = { id: event.pointerId, last, dragging: false, target, move };
   }
 
   function trackPointer(event: PointerEvent<HTMLCanvasElement>) {
@@ -622,6 +696,19 @@ export function GameBoard({
     }
     current.dragging = true;
     current.last = client;
+
+    if (current.move) {
+      const point = view && pointFromClient(client, event.currentTarget, view);
+      if (!point) return;
+      const { tokenId, origin, distance, offset } = current.move;
+      if (selectedId !== tokenId) onSelect(tokenId);
+      setMoveDrag({
+        tokenId,
+        origin,
+        position: movementDrop(origin, { x: point.x + offset.x, y: point.y + offset.y }, distance, board),
+      });
+      return;
+    }
 
     if (current.target) {
       if (!editor || !view) return;
@@ -650,6 +737,17 @@ export function GameBoard({
     if (!current || current.id !== event.pointerId) return;
     trackPointer(event);
     clearPointer(event);
+    if (current.dragging && current.move) {
+      const tokenId = current.move.tokenId;
+      // Read through the setter: the last move of the pointer has just set it.
+      setMoveDrag((drag) => {
+        if (drag?.tokenId !== tokenId) return drag;
+        const drop = onMoveDrop?.(tokenId, drag.position) ?? Promise.resolve();
+        void drop.catch(() => undefined).finally(() => setMoveDrag((latest) => (latest === drag ? null : latest)));
+        return drag;
+      });
+      return;
+    }
     if (!view || current.dragging) return;
 
     const point = pointFromClient({ x: event.clientX, y: event.clientY }, event.currentTarget, view, true);

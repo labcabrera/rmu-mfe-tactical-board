@@ -37,6 +37,21 @@ export async function placeBoardMovement(
   return await callApi(auth, `${movementUrl(gameId, actionId)}/place`, json('PATCH', { to }));
 }
 
+/**
+ * Ends a resolved movement where its token was dropped: the board notes the movement, from where the actor is, and
+ * takes the actor to `to`.
+ */
+export async function endBoardMovement(
+  gameId: string,
+  actionId: string,
+  target: { actorId: string; round: number },
+  to: Point,
+  auth: AuthContextProps
+): Promise<Board> {
+  await setBoardMovement(gameId, actionId, { ...target, destination: to }, auth);
+  return await placeBoardMovement(gameId, actionId, to, auth);
+}
+
 /** Turns an actor on the board to face a direction, in degrees clockwise from the positive x axis. */
 export async function setActorFacing(
   gameId: string,
