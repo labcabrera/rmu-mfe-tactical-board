@@ -532,6 +532,147 @@ export const sceneryCatalog = {
       rubble(ctx, [[-10, 22, 10], [4, 30, 7], [50, 26, 8], [-30, 24, 6], [12, -30, 7]], '#9a917b');
     },
   },
+  'tree-stump': {
+    label: 'Tree stump', category: 'Nature', width: 46, height: 46, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 3, 4, 21, '#121814a0');
+      polygon(ctx, [[-22, -4], [-15, -17], [-2, -22], [13, -18], [22, -5], [20, 10], [9, 21], [-8, 21], [-20, 11]],
+        '#4d3b2a', '#2c2219');
+      circle(ctx, 0, 0, 16, '#b3945f');
+      for (const radius of [5, 10, 14]) {
+        ctx.beginPath();
+        ctx.arc(-1, 1, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = '#86683f';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.lineWidth = 2;
+      line(ctx, [[-1, 1], [11, -9]], '#6b5232', 1.2);
+    },
+  },
+  'old-stump': {
+    label: 'Old stump', category: 'Nature', width: 78, height: 74, hit: 'ellipse',
+    draw(ctx) {
+      // Roots spreading over the ground.
+      polygon(ctx, [[-38, -6], [-22, -16], [-14, -34], [0, -24], [16, -36], [22, -18], [38, -10], [26, 4], [36, 22],
+        [16, 20], [6, 36], [-8, 22], [-28, 30], [-24, 10]], '#43352a', '#271f18');
+      circle(ctx, 0, -1, 22, '#5a4735');
+      // The cut is hollow and rotten on one side; moss grows on the other.
+      circle(ctx, 0, -1, 18, '#a58a5c');
+      polygon(ctx, [[-4, -8], [8, -12], [14, -2], [8, 9], [-3, 7], [-8, 0]], '#2a2119');
+      for (const radius of [13, 16]) {
+        ctx.beginPath();
+        ctx.arc(0, -1, radius, 2.2, 5.2);
+        ctx.strokeStyle = '#7d643f';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.lineWidth = 2;
+      polygon(ctx, [[-20, -6], [-12, -16], [-6, -14], [-13, -3], [-12, 8], [-18, 6]], '#5f7a45');
+      circle(ctx, 22, 12, 5, '#6d8a4f');
+      circle(ctx, -22, 20, 4, '#5f7a45');
+    },
+  },
+  bush: {
+    label: 'Bush', category: 'Nature', width: 66, height: 60, hit: 'ellipse',
+    draw(ctx) {
+      for (const [x, y, r] of [[4, 6, 26]] as const) circle(ctx, x, y, r, '#121d16a0');
+      for (const [x, y, r] of [[-13, 4, 17], [12, 6, 17], [0, -10, 18], [-2, 10, 15]] as const) {
+        circle(ctx, x, y, r + 2, '#22392a');
+        circle(ctx, x, y, r, '#35553a');
+      }
+      for (const [x, y, r] of [[-15, -1, 8], [8, -14, 9], [14, 2, 7], [-3, 6, 8]] as const) circle(ctx, x, y, r, '#4f7448');
+      for (const [x, y] of [[-17, -3], [6, -17], [15, 0], [-5, 4]] as const) circle(ctx, x, y, 3.5, '#739657');
+    },
+  },
+  'flowering-bush': {
+    label: 'Flowering bush', category: 'Nature', width: 72, height: 66, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 4, 6, 29, '#121d16a0');
+      for (const [x, y, r] of [[-15, 3, 18], [14, 7, 18], [2, -12, 19], [-3, 13, 16], [18, -8, 13]] as const) {
+        circle(ctx, x, y, r + 2, '#263f2b');
+        circle(ctx, x, y, r, '#3d6340');
+      }
+      for (const [x, y, r] of [[-16, -2, 9], [5, -15, 10], [15, 5, 8], [-4, 10, 8]] as const) circle(ctx, x, y, r, '#57824f');
+      for (const [x, y, color] of [[-20, -6, '#e8d7e0'], [-9, 2, '#d98aa8'], [3, -20, '#e8d7e0'], [10, -9, '#d98aa8'],
+        [20, 2, '#e8d7e0'], [12, 13, '#d98aa8'], [-6, 17, '#e8d7e0'], [-18, 12, '#d98aa8'], [22, -13, '#d98aa8'],
+        [-2, -7, '#e8d7e0']] as const) {
+        circle(ctx, x, y, 3.2, color);
+        circle(ctx, x, y, 1.2, '#e9c85a');
+      }
+    },
+  },
+  thicket: {
+    label: 'Thicket', category: 'Nature', width: 156, height: 104,
+    hit: ([x, y]) => (x / 78) ** 2 + (y / 52) ** 2 <= 1,
+    draw(ctx) {
+      const clumps = [[-50, 8, 24], [-22, -16, 26], [10, 10, 28], [40, -14, 24], [56, 14, 20], [-20, 22, 20],
+        [-58, -14, 16], [16, -28, 18]] as const;
+      for (const [x, y, r] of clumps) circle(ctx, x + 5, y + 7, r, '#121d16a0');
+      for (const [x, y, r] of clumps) {
+        circle(ctx, x, y, r + 2, '#1f3526');
+        circle(ctx, x, y, r, '#2f4c35');
+      }
+      for (const [x, y, r] of clumps) circle(ctx, x - r * 0.25, y - r * 0.3, r * 0.55, '#446a41');
+      for (const [x, y, r] of clumps) circle(ctx, x - r * 0.35, y - r * 0.42, r * 0.22, '#6a8d52');
+      // Brambles between the clumps.
+      line(ctx, [[-66, 26], [-40, 34], [-8, 40], [24, 36]], '#4a3a28', 1.5);
+      line(ctx, [[30, -36], [52, -30], [70, -6]], '#4a3a28', 1.5);
+    },
+  },
+  'fallen-log': {
+    label: 'Fallen log', category: 'Nature', width: 166, height: 40,
+    draw(ctx) {
+      polygon(ctx, [[-72, -6], [78, -9], [82, 18], [-70, 20]], '#121814a0');
+      polygon(ctx, [[-76, -14], [70, -16], [74, -2], [72, 12], [-76, 14]], '#4a3828', '#2a2018');
+      polygon(ctx, [[-74, -12], [70, -14], [72, -4], [-74, -2]], '#6e553b');
+      for (const x of [-56, -30, -8, 20, 44]) line(ctx, [[x, -12], [x + 8, -4], [x + 2, 11]], '#33271c', 1.2);
+      // A broken branch and the sawn end, with its rings.
+      polygon(ctx, [[-16, -15], [-10, -15], [-2, -30], [-9, -31]], '#4a3828', '#2a2018');
+      ctx.beginPath();
+      ctx.ellipse(73, -2, 6, 14, 0.05, 0, Math.PI * 2);
+      ctx.fillStyle = '#b3945f';
+      ctx.fill();
+      ctx.strokeStyle = '#2a2018';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(73, -2, 3, 8, 0.05, 0, Math.PI * 2);
+      ctx.strokeStyle = '#86683f';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      polygon(ctx, [[-60, -13], [-36, -14], [-40, -6], [-58, -5]], '#5f7a45');
+      circle(ctx, 30, -9, 5, '#6d8a4f');
+    },
+  },
+  'fallen-tree': {
+    label: 'Fallen tree', category: 'Nature', width: 286, height: 126,
+    draw(ctx) {
+      polygon(ctx, [[-96, 0], [70, -6], [74, 24], [-94, 28]], '#121814a0');
+      // The root plate, torn out of the ground, and the hole it left.
+      circle(ctx, -122, 12, 26, '#2e2a22');
+      polygon(ctx, [[-108, -44], [-92, -30], [-88, -8], [-90, 20], [-98, 44], [-112, 52], [-118, 26], [-124, 6],
+        [-116, -18], [-120, -36]], '#4c3d2d', '#271f18');
+      for (const [from, to] of [[[-112, -34], [-134, -50]], [[-118, -10], [-140, -16]], [[-116, 30], [-138, 40]],
+        [[-108, 46], [-120, 62]], [[-104, -40], [-106, -60]]] as const) line(ctx, [from, to], '#3d3024', 4);
+      // Trunk, thinner towards the crown.
+      polygon(ctx, [[-94, -16], [60, -10], [62, 8], [-94, 18]], '#4a3828', '#2a2018');
+      polygon(ctx, [[-92, -14], [60, -8], [60, -2], [-92, -3]], '#6e553b');
+      for (const x of [-70, -40, -10, 22, 46]) line(ctx, [[x, -12], [x + 7, -2], [x + 2, 13]], '#33271c', 1.2);
+      // Branches, and what is left of the leaves.
+      for (const [from, to] of [[[20, -9], [58, -44]], [[40, 8], [84, 44]], [[60, 0], [128, -6]], [[58, -4], [108, -36]],
+        [[58, 6], [112, 30]], [[-6, 14], [16, 44]]] as const) {
+        line(ctx, [from, to], '#2a2018', 7);
+        line(ctx, [from, to], '#5a4632', 4);
+      }
+      for (const [x, y, r] of [[66, -48, 15], [112, -40, 17], [134, -6, 15], [118, 32, 17], [88, 48, 14], [96, -8, 13],
+        [20, 48, 11]] as const) {
+        circle(ctx, x, y, r + 2, '#22392acc');
+        circle(ctx, x, y, r, '#3a5a3bcc');
+        circle(ctx, x - 3, y - 4, r * 0.5, '#55784bcc');
+      }
+    },
+  },
   boulder: {
     label: 'Boulder', category: 'Nature', width: 126, height: 103, hit: 'ellipse',
     draw(ctx) {
