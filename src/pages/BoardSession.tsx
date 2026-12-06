@@ -34,6 +34,7 @@ import { actionBar, needsTarget, type BarButton } from '../actions/action-bar';
 import { actorActionStack } from '../actions/action-stack';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
+import ActorEffects from '../board/ActorEffects';
 import { BoardEditor } from '../board/BoardEditor';
 import { GameBoard, type BoardPath, type BoardRange, type BoardToken, type PendingMove } from '../board/GameBoard';
 import {
@@ -467,6 +468,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     });
   }, [selectedActor, game.status, game.phase, profiles, roundActors, roundActions, layout.positions, entries]);
   const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
+  const selectedRound = selectedActor && roundActors?.find((each) => each.actorId === selectedActor.id);
   const actorNames = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor.name])), [game.actors]);
   /** Resolved movements whose token has not been dragged yet, for the stack of actions. */
   const toMove = useMemo(
@@ -1194,6 +1196,14 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                         : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
+          {!editing && selectedActor && selectedRound && (
+            <ActorEffects
+              actorName={selectedActor.name}
+              effects={selectedRound.effects}
+              penalties={selectedRound.penalties ?? []}
+              nameOf={(actorId) => actorNames.get(actorId)}
+            />
+          )}
           {/* The stack of actions (left) and the action bar (centre) share the lower edge of the map. */}
           <Box
             sx={{

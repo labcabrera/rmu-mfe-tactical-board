@@ -1,4 +1,5 @@
 import type { AuthContextProps } from 'react-oidc-context';
+import type { ActorEffect } from '@labcabrera-rmu/rmu-react-shared-lib';
 import {
   callApi,
   fetchAllPages,
@@ -33,13 +34,33 @@ type ActorRoundDto = {
   npcId?: string;
   imageUrl?: string;
   initiative?: { roll?: number; total?: number };
-  effects?: { status: string; value?: number }[];
+  effects?: ActorEffect[];
+  /** Hit points lost each round through its injuries: the total of the API, or the injuries to add up. */
+  bleeding?: number;
+  injuries?: { status?: string; bleeding?: number }[];
+  penalty?: { modifiers?: { source: string; value: number }[] };
   apCapacity?: number[];
   hp?: { current: number; max: number };
   apLedger?: { phase: number; ap: number; kind?: string }[];
   movement?: { bmr?: number };
   attacks?: RoundAttack[];
 };
+
+/**
+ * The effects of an actor round as the combat dashboard lists them: the stored ones and, while it is not dead, its
+ * bleeding, which comes from the injuries and is not stored as an effect.
+ */
+export function roundEffects(actorRound: Pick<ActorRoundDto, 'effects' | 'bleeding' | 'injuries'>): ActorEffect[] {
+  const effects = actorRound.effects ?? [];
+  if (effects.some((effect) => effect.status === 'dead')) return effects;
+  const bleeding =
+    typeof actorRound.bleeding === 'number'
+      ? actorRound.bleeding
+      : (actorRound.injuries ?? [])
+          .filter((injury) => injury.status !== 'healed')
+          .reduce((sum, injury) => sum + Math.max(0, injury.bleeding ?? 0), 0);
+  return bleeding > 0 ? [...effects, { status: 'bleeding', value: bleeding }] : effects;
+}
 
 /** Every action of a round of the game: the board reads the phases they take and, of the movements, their result. */
 export async function fetchRoundActions(gameId: string, round: number, auth: AuthContextProps): Promise<RoundAction[]> {
@@ -63,7 +84,8 @@ export async function fetchRoundActors(gameId: string, round: number, auth: Auth
     imageUrl: actorRound.imageUrl,
     // Without a roll the total is only the base: the actor has not declared its initiative.
     initiative: actorRound.initiative?.roll ? (actorRound.initiative.total ?? null) : null,
-    effects: actorRound.effects ?? [],
+    effects: roundEffects(actorRound),
+    penalties: actorRound.penalty?.modifiers ?? [],
     apCapacity: actorRound.apCapacity,
     hp: actorRound.hp,
     apLedger: actorRound.apLedger,

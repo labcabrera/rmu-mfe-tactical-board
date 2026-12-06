@@ -10,6 +10,7 @@ import {
   type RoundActor,
   weaponRanges,
 } from './round';
+import { roundEffects } from './round.api';
 
 const actor = (actorId: string, initiative: number | null, patch: Partial<RoundActor> = {}): RoundActor => ({
   actorId,
@@ -218,5 +219,21 @@ describe('weaponRanges', () => {
     expect(weaponRanges([{ type: 'melee', meleeRange: 5 }])).toBeNull();
     expect(weaponRanges([{ ...bow, broken: true }])).toBeNull();
     expect(weaponRanges([{ type: 'ranged', ranges: [] }])).toBeNull();
+  });
+});
+
+describe('roundEffects', () => {
+  it('adds the bleeding of the injuries to the stored effects', () => {
+    expect(roundEffects({ effects: [{ status: 'stunned', value: 2 }], bleeding: 3 })).toEqual([
+      { status: 'stunned', value: 2 },
+      { status: 'bleeding', value: 3 },
+    ]);
+    const injuries = [{ bleeding: 2 }, { bleeding: 4, status: 'healed' }, { bleeding: 1 }];
+    expect(roundEffects({ injuries })).toEqual([{ status: 'bleeding', value: 3 }]);
+  });
+
+  it('adds none without bleeding or for a dead actor', () => {
+    expect(roundEffects({ effects: [], bleeding: 0 })).toEqual([]);
+    expect(roundEffects({ effects: [{ status: 'dead' }], bleeding: 5 })).toEqual([{ status: 'dead' }]);
   });
 });
