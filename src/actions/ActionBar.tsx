@@ -10,7 +10,7 @@ import {
   type CombatActionCategory,
 } from '@labcabrera-rmu/rmu-react-shared-lib';
 import { useBoardText } from '../i18n';
-import type { BarButton, BarKey } from './action-bar';
+import { shownMarks, type BarButton, type BarKey } from './action-bar';
 
 /** Icon and color category of each button; the ones of an action type are those of the combat dashboard. */
 const look: Record<BarKey, { category: CombatActionCategory; icon: () => ReactElement }> = {
@@ -142,9 +142,11 @@ const ActionBar = ({ actorName, buttons, disabled, pick, onCancelPick, onPress }
                         pointerEvents: 'none',
                       }}
                     >
-                      {marks.slice(-3).map(({ actionId, state }) => (
-                        <ActionStateMarker key={actionId} state={state} tooltip={t(`board-bar-state-${state}`)} />
-                      ))}
+                      {shownMarks(marks)
+                        .slice(-3)
+                        .map(({ actionId, state }) => (
+                          <ActionStateMarker key={actionId} state={state} tooltip={t(`board-bar-state-${state}`)} />
+                        ))}
                     </Stack>
                   )}
                 </Box>

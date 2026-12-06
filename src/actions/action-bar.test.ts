@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { RoundAction, RoundActor } from '../round/round';
-import { actionBar, barActionState, barKeyOf, needsTarget, type BarInput, type BarKey } from './action-bar';
+import {
+  actionBar,
+  barActionState,
+  barKeyOf,
+  needsTarget,
+  shownMarks,
+  type BarInput,
+  type BarKey,
+} from './action-bar';
 
 const actor = (extra: Partial<RoundActor> = {}): RoundActor => ({
   actorId: 'a',
@@ -139,5 +147,20 @@ describe('needsTarget', () => {
     expect(needsTarget(action({ attacks: [{ modifiers: { targetId: 'b' } }] }))).toBe(false);
     expect(needsTarget(action({ status: 'completed' }))).toBe(false);
     expect(needsTarget(action({ actionType: 'maneuver' }))).toBe(false);
+  });
+});
+
+describe('shownMarks', () => {
+  it('draws one mark for each state, the latest action of each', () => {
+    const marks = [
+      { actionId: 'first', state: 'resolved' as const },
+      { actionId: 'open', state: 'pending' as const },
+      { actionId: 'second', state: 'resolved' as const },
+    ];
+    expect(shownMarks(marks)).toEqual([
+      { actionId: 'open', state: 'pending' },
+      { actionId: 'second', state: 'resolved' },
+    ]);
+    expect(shownMarks([])).toEqual([]);
   });
 });

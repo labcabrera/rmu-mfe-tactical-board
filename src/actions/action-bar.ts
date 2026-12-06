@@ -74,6 +74,19 @@ export function barActionState(action: RoundAction): BarActionState {
   }
 }
 
+/**
+ * The marks a button draws: one for each state among its actions, the latest action of each. Several actions that ended
+ * the same way (two free movements already resolved) do not repeat their mark.
+ */
+export function shownMarks(marks: BarButton['marks']): BarButton['marks'] {
+  const latest = new Map<BarActionState, BarButton['marks'][number]>();
+  for (const mark of marks) {
+    latest.delete(mark.state);
+    latest.set(mark.state, mark);
+  }
+  return [...latest.values()];
+}
+
 /** The button an action of the round belongs to: the one that declares its type, or "More" for the rest. */
 export function barKeyOf(action: RoundAction): BarKey {
   switch (action.actionType) {
