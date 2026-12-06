@@ -11,8 +11,8 @@ interface Props {
 }
 
 /**
- * The effects of the selected actor over the lower right corner of the map, above the zoom buttons: the chips of the
- * combat dashboard, most severe first, with its penalties. It only informs; effects are removed in the dashboard.
+ * The effects of the selected actor on the lower edge of the map, at the right of the action bar and level with it:
+ * the chips of the combat dashboard, one over another, most severe first, with its penalties. It only informs; effects are removed in the dashboard.
  */
 const ActorEffects = ({ actorName, effects, penalties, nameOf }: Props) => {
   const t = useBoardText();
@@ -23,13 +23,13 @@ const ActorEffects = ({ actorName, effects, penalties, nameOf }: Props) => {
       elevation={6}
       aria-label={t('board-effects-title', { name: actorName })}
       sx={{
-        position: 'absolute',
-        right: 12,
-        // Over the zoom buttons, which keep the corner.
-        bottom: 116,
-        maxWidth: 300,
-        maxHeight: '40vh',
+        // Its foot is level with the action bar, at its right; one effect over another, growing upwards.
+        gridColumn: 3,
+        justifySelf: 'end',
+        maxHeight: '45vh',
         overflowY: 'auto',
+        pointerEvents: 'auto',
+        '& .MuiStack-root': { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
         p: 0.75,
         border: 1,
         borderColor: 'divider',

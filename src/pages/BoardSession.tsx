@@ -1196,15 +1196,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                         : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
-          {!editing && selectedActor && selectedRound && (
-            <ActorEffects
-              actorName={selectedActor.name}
-              effects={selectedRound.effects}
-              penalties={selectedRound.penalties ?? []}
-              nameOf={(actorId) => actorNames.get(actorId)}
-            />
-          )}
-          {/* The stack of actions (left) and the action bar (centre) share the lower edge of the map. */}
+          {/* The stack of actions (left), the action bar (centre) and the effects (right) share the lower edge of the map. */}
           <Box
             sx={{
               position: 'absolute',
@@ -1214,7 +1206,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               bottom: 12,
               // The bar is centred on the map while it fits beside the stack; on a narrow map it moves right, then scrolls.
               display: 'grid',
-              gridTemplateColumns: 'minmax(auto, 1fr) minmax(0, auto) minmax(0, 1fr)',
+              gridTemplateColumns: 'minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)',
               alignItems: 'end',
               columnGap: 1,
               pointerEvents: 'none',
@@ -1239,6 +1231,14 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 pick={pick}
                 onCancelPick={cancelPick}
                 onPress={(button, anchorEl) => pressBar(selectedActor, button, anchorEl)}
+              />
+            )}
+            {!editing && selectedActor && selectedRound && (
+              <ActorEffects
+                actorName={selectedActor.name}
+                effects={selectedRound.effects}
+                penalties={selectedRound.penalties ?? []}
+                nameOf={(actorId) => actorNames.get(actorId)}
               />
             )}
           </Box>
