@@ -1,4 +1,4 @@
-export const sceneryCategories = ['Buildings', 'Ruins', 'Nature', 'Props'] as const;
+export const sceneryCategories = ['Buildings', 'Ruins', 'Furniture', 'Nature', 'Props'] as const;
 
 export type SceneryCategory = (typeof sceneryCategories)[number];
 
@@ -530,6 +530,211 @@ export const sceneryCatalog = {
       polygon(ctx, [[14, 14], [36, 8], [44, 24], [24, 34]], '#948b76', '#373b33');
       polygon(ctx, [[22, -12], [40, -18], [46, -4], [30, 2]], '#8a826f', '#373b33');
       rubble(ctx, [[-10, 22, 10], [4, 30, 7], [50, 26, 8], [-30, 24, 6], [12, -30, 7]], '#9a917b');
+    },
+  },
+  // Furniture, seen from above and close to its real size: a foot is 7.62 units.
+  bed: {
+    label: 'Bed', category: 'Furniture', width: 32, height: 56,
+    draw(ctx) {
+      rect(ctx, -13, -25, 30, 54, '#12161380');
+      rect(ctx, -16, -28, 32, 56, '#4a3626');
+      rect(ctx, -14, -24, 28, 50, '#d8cfbb');
+      // Blanket, folded back under the pillow.
+      rect(ctx, -14, -8, 28, 34, '#7d3b34');
+      rect(ctx, -14, -8, 28, 5, '#a85a4c');
+      line(ctx, [[-14, 8], [14, 8]], '#693029', 1);
+      line(ctx, [[-14, 18], [14, 18]], '#693029', 1);
+      polygon(ctx, [[-10, -22], [10, -22], [11, -12], [-11, -12]], '#f0e9d8', '#a39a85');
+      rect(ctx, -16, -28, 32, 4, '#6b4f36');
+    },
+  },
+  'double-bed': {
+    label: 'Double bed', category: 'Furniture', width: 52, height: 60,
+    draw(ctx) {
+      rect(ctx, -23, -27, 50, 58, '#12161380');
+      rect(ctx, -26, -30, 52, 60, '#4a3626');
+      rect(ctx, -24, -25, 48, 53, '#d8cfbb');
+      rect(ctx, -24, -8, 48, 36, '#34506b');
+      rect(ctx, -24, -8, 48, 6, '#5d7f9c');
+      // A fur thrown over the foot of the bed.
+      polygon(ctx, [[-24, 12], [24, 9], [24, 28], [-24, 28]], '#6b5a44');
+      line(ctx, [[-24, 12], [24, 9]], '#8a765a', 1.5);
+      for (const x of [-12, 12]) polygon(ctx, [[x - 9, -23], [x + 9, -23], [x + 10, -12], [x - 10, -12]], '#f0e9d8', '#a39a85');
+      rect(ctx, -26, -30, 52, 5, '#6b4f36');
+      for (const x of [-26, 22]) rect(ctx, x, -31, 4, 7, '#33251a');
+    },
+  },
+  wardrobe: {
+    label: 'Wardrobe', category: 'Furniture', width: 50, height: 22,
+    draw(ctx) {
+      rect(ctx, -22, -8, 48, 21, '#12161380');
+      rect(ctx, -25, -11, 50, 22, '#3c2b1e');
+      rect(ctx, -23, -9, 46, 18, '#6b4c32');
+      rect(ctx, -23, -9, 46, 4, '#86623f');
+      line(ctx, [[0, -9], [0, 9]], '#3c2b1e', 1.5);
+      // The doors open towards the front edge.
+      rect(ctx, -25, 7, 50, 4, '#59402b');
+      circle(ctx, -3, 9, 1.6, '#c9a85a');
+      circle(ctx, 3, 9, 1.6, '#c9a85a');
+    },
+  },
+  chest: {
+    label: 'Chest', category: 'Furniture', width: 30, height: 20,
+    draw(ctx) {
+      rect(ctx, -13, -8, 29, 20, '#12161380');
+      rect(ctx, -15, -10, 30, 20, '#3a2a1c');
+      rect(ctx, -13, -8, 26, 16, '#7a5836');
+      rect(ctx, -13, -8, 26, 5, '#946d45');
+      for (const x of [-8, 6]) rect(ctx, x, -10, 3, 20, '#55585a');
+      rect(ctx, -2, 4, 4, 6, '#c9a85a');
+      circle(ctx, 0, 7, 1, '#3a2a1c');
+    },
+  },
+  table: {
+    label: 'Table', category: 'Furniture', width: 58, height: 32,
+    draw(ctx) {
+      rect(ctx, -26, -13, 56, 32, '#12161380');
+      rect(ctx, -29, -16, 58, 32, '#4a3626');
+      rect(ctx, -27, -14, 54, 28, '#8a6a45');
+      for (const y of [-7, 0, 7]) line(ctx, [[-27, y], [27, y]], '#735637', 1);
+      // A plate, a mug and a loaf left on it.
+      circle(ctx, -14, -3, 5, '#cfc7b3');
+      circle(ctx, -14, -3, 3, '#b7ae98');
+      circle(ctx, 2, 6, 2.6, '#5d5f5b');
+      circle(ctx, 2, 6, 1.4, '#7b4a2e');
+      ctx.beginPath();
+      ctx.ellipse(15, -4, 6, 3.5, 0.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#b98a4e';
+      ctx.fill();
+    },
+  },
+  'round-table': {
+    label: 'Round table', category: 'Furniture', width: 40, height: 40, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 3, 3, 19, '#12161380');
+      circle(ctx, 0, 0, 20, '#4a3626');
+      circle(ctx, 0, 0, 18, '#8a6a45');
+      for (const x of [-9, 0, 9]) line(ctx, [[x, -Math.sqrt(324 - x * x)], [x, Math.sqrt(324 - x * x)]], '#735637', 1);
+      // A candle in its holder.
+      circle(ctx, 0, 0, 4.5, '#5d5f5b');
+      circle(ctx, 0, 0, 2.4, '#e9dfc4');
+      circle(ctx, 0, 0, 1.1, '#f1bb65');
+    },
+  },
+  chair: {
+    label: 'Chair', category: 'Furniture', width: 18, height: 19,
+    draw(ctx) {
+      rect(ctx, -7, -7, 17, 18, '#12161380');
+      rect(ctx, -8, -6, 16, 15, '#4a3626');
+      rect(ctx, -6.5, -4, 13, 11.5, '#94714a');
+      rect(ctx, -9, -9.5, 18, 4.5, '#33251a');
+      rect(ctx, -8, -9, 16, 2, '#6b4f36');
+    },
+  },
+  stool: {
+    label: 'Stool', category: 'Furniture', width: 14, height: 14, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 1.5, 1.5, 6.5, '#12161380');
+      circle(ctx, 0, 0, 7, '#4a3626');
+      circle(ctx, 0, 0, 5.5, '#94714a');
+      circle(ctx, 0, 0, 2, '#7d5d3c');
+    },
+  },
+  bench: {
+    label: 'Bench', category: 'Furniture', width: 54, height: 14,
+    draw(ctx) {
+      rect(ctx, -25, -5, 53, 14, '#12161380');
+      rect(ctx, -27, -7, 54, 14, '#4a3626');
+      rect(ctx, -25.5, -5.5, 51, 11, '#8a6a45');
+      line(ctx, [[-25, 0], [25, 0]], '#735637', 1);
+      for (const x of [-20, 20]) rect(ctx, x - 1.5, -7, 3, 14, '#5f4630');
+    },
+  },
+  bookshelf: {
+    label: 'Bookshelf', category: 'Furniture', width: 56, height: 18,
+    draw(ctx) {
+      rect(ctx, -25, -6, 54, 18, '#12161380');
+      rect(ctx, -28, -9, 56, 18, '#3c2b1e');
+      rect(ctx, -26, -7, 52, 14, '#2a1f17');
+      // The backs of the books, seen from above.
+      const colors = ['#7d3b34', '#34506b', '#5b6b3a', '#8a6a45', '#5a3c5e', '#9a8a5a', '#40564f'];
+      let x = -25;
+      for (let i = 0; x < 23; i++) {
+        const width = 2.5 + (i * 7) % 3;
+        const depth = 9 + (i * 5) % 4;
+        rect(ctx, x, 6 - depth, width, depth, colors[i % colors.length]);
+        x += width + 0.6;
+      }
+      rect(ctx, -28, 6, 56, 3, '#59402b');
+    },
+  },
+  desk: {
+    label: 'Desk', category: 'Furniture', width: 46, height: 26,
+    draw(ctx) {
+      rect(ctx, -20, -10, 44, 26, '#12161380');
+      rect(ctx, -23, -13, 46, 26, '#3c2b1e');
+      rect(ctx, -21, -11, 42, 22, '#6f5035');
+      rect(ctx, -21, -11, 42, 4, '#59402b');
+      // An open book, a sheet of parchment, the inkwell and its quill.
+      polygon(ctx, [[-16, -4], [-7, -5], [-7, 7], [-16, 8]], '#e9dfc4', '#8a7f68');
+      polygon(ctx, [[-7, -5], [2, -4], [2, 8], [-7, 7]], '#f0e9d8', '#8a7f68');
+      for (const y of [-1, 2, 5]) line(ctx, [[-14, y], [-9, y - 0.5]], '#8a7f68', 0.7);
+      polygon(ctx, [[7, -2], [17, -4], [19, 7], [9, 9]], '#dccfa8');
+      circle(ctx, 15, -7, 2.4, '#1d1b1a');
+      line(ctx, [[15, -7], [21, -12]], '#e9dfc4', 1.2);
+    },
+  },
+  fireplace: {
+    label: 'Fireplace', category: 'Furniture', width: 52, height: 28,
+    draw(ctx) {
+      // Stone surround against the wall, open to the room on the lower side.
+      polygon(ctx, [[-26, -14], [26, -14], [26, 14], [16, 14], [16, -2], [-16, -2], [-16, 14], [-26, 14]],
+        '#7d7c70', '#3b3e38');
+      for (const x of [-13, 0, 13]) line(ctx, [[x, -14], [x, -2]], '#55564d', 1);
+      for (const x of [-21, 21]) line(ctx, [[x - 5, 4], [x + 5, 4]], '#55564d', 1);
+      rect(ctx, -16, -2, 32, 14, '#1d1a17');
+      line(ctx, [[-11, 8], [11, 3]], '#5a4332', 4);
+      line(ctx, [[-10, 2], [10, 9]], '#4a3626', 4);
+      polygon(ctx, [[-7, 8], [-6, -1], [-2, 3], [2, -4], [6, 3], [8, 9], [0, 11]], '#d57a39');
+      polygon(ctx, [[-3, 8], [0, 1], [2, 4], [4, 8], [0, 10]], '#f1bb65');
+      rect(ctx, -20, 12, 40, 2, '#5d5f5b');
+    },
+  },
+  rug: {
+    label: 'Rug', category: 'Furniture', width: 78, height: 50,
+    draw(ctx) {
+      for (let x = -36; x <= 36; x += 4) {
+        line(ctx, [[x, -25], [x, -21]], '#d8c79a', 1);
+        line(ctx, [[x, 21], [x, 25]], '#d8c79a', 1);
+      }
+      rect(ctx, -38, -22, 76, 44, '#7a2f2c');
+      rect(ctx, -34, -18, 68, 36, '#c9a85a');
+      rect(ctx, -32, -16, 64, 32, '#8f3a33');
+      polygon(ctx, [[0, -13], [22, 0], [0, 13], [-22, 0]], '#c9a85a');
+      polygon(ctx, [[0, -9], [15, 0], [0, 9], [-15, 0]], '#34506b');
+      polygon(ctx, [[0, -4], [7, 0], [0, 4], [-7, 0]], '#d8c79a');
+      for (const [x, y] of [[-26, -11], [26, -11], [-26, 11], [26, 11]] as const) {
+        polygon(ctx, [[x, y - 3], [x + 3, y], [x, y + 3], [x - 3, y]], '#c9a85a');
+      }
+    },
+  },
+  counter: {
+    label: 'Counter', category: 'Furniture', width: 92, height: 22,
+    draw(ctx) {
+      rect(ctx, -43, -8, 90, 22, '#12161380');
+      rect(ctx, -46, -11, 92, 22, '#3c2b1e');
+      rect(ctx, -44, -9, 88, 18, '#7a5836');
+      rect(ctx, -44, -9, 88, 4, '#946d45');
+      for (const x of [-22, 0, 22]) line(ctx, [[x, -9], [x, 9]], '#5f4630', 1);
+      // Mugs, a jug and a small keg at one end.
+      for (const [x, y] of [[-30, 1], [-12, 3], [9, 0]] as const) {
+        circle(ctx, x, y, 2.8, '#5d5f5b');
+        circle(ctx, x, y, 1.6, '#7b4a2e');
+      }
+      circle(ctx, -3, -3, 3.6, '#a8a08c');
+      circle(ctx, -3, -3, 2, '#3f2a1e');
+      rect(ctx, 28, -7, 13, 14, '#6b4c32');
+      for (const x of [31, 37]) rect(ctx, x, -7, 1.5, 14, '#55585a');
     },
   },
   'tree-stump': {
