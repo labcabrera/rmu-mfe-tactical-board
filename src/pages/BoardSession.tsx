@@ -1189,27 +1189,41 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                         : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
-          {!editing && selectedActor && roundActions && (
-            <ActionStack
-              actorName={selectedActor.name}
-              actions={actorActionStack(roundActions, selectedActor.id)}
-              actorNames={actorNames}
-              toMove={toMove}
-              canDelete={canAct && game.status === 'in_progress' && !combatUnavailable}
-              busy={barBusy || !!pick}
-              onDelete={(action) => void deleteAction(action)}
-            />
-          )}
-          {!editing && canAct && selectedActor && selectedBar && (
-            <ActionBar
-              actorName={selectedActor.name}
-              buttons={selectedBar}
-              disabled={barBusy || combatUnavailable}
-              pick={pick}
-              onCancelPick={cancelPick}
-              onPress={(button, anchorEl) => pressBar(selectedActor, button, anchorEl)}
-            />
-          )}
+          {/* The stack of actions and the action bar share the lower edge of the map; the zoom buttons keep the right. */}
+          <Box
+            sx={{
+              position: 'absolute',
+              left: 12,
+              right: 76,
+              bottom: 12,
+              display: 'flex',
+              alignItems: 'flex-end',
+              gap: 1,
+              pointerEvents: 'none',
+            }}
+          >
+            {!editing && selectedActor && roundActions && (
+              <ActionStack
+                actorName={selectedActor.name}
+                actions={actorActionStack(roundActions, selectedActor.id)}
+                actorNames={actorNames}
+                toMove={toMove}
+                canDelete={canAct && game.status === 'in_progress' && !combatUnavailable}
+                busy={barBusy || !!pick}
+                onDelete={(action) => void deleteAction(action)}
+              />
+            )}
+            {!editing && canAct && selectedActor && selectedBar && (
+              <ActionBar
+                actorName={selectedActor.name}
+                buttons={selectedBar}
+                disabled={barBusy || combatUnavailable}
+                pick={pick}
+                onCancelPick={cancelPick}
+                onPress={(button, anchorEl) => pressBar(selectedActor, button, anchorEl)}
+              />
+            )}
+          </Box>
         </Box>
 
         <Stack

@@ -36,8 +36,8 @@ interface Props {
 }
 
 /**
- * The actions of the selected actor stacked over the lower left corner of the map (workspace spec 112), the first
- * phases on top. Each one is the rectangle of the phase timeline of the combat dashboard: the color and icon of its
+ * The actions of the selected actor stacked over the lower left corner of the map (workspace spec 112), level with the
+ * action bar and growing upwards, the first phases on top. Each one is the rectangle of the phase timeline of the combat dashboard: the color and icon of its
  * type, its name, its action points and its state, with the result once it is over. It only informs: actions are
  * declared and opened with the action bar. An action can be deleted from here, after confirming.
  */
@@ -99,13 +99,12 @@ const ActionStack = ({ actorName, actions, actorNames, toMove, canDelete, busy, 
       elevation={6}
       aria-label={t('board-stack-title', { name: actorName })}
       sx={{
-        position: 'absolute',
-        left: 12,
-        // Over the action bar, which takes the lower edge of the map.
-        bottom: 96,
+        // Its foot is level with the action bar beside it, and it grows upwards.
         width: 280,
-        maxWidth: 'calc(100% - 24px)',
-        maxHeight: '50%',
+        flexShrink: 0,
+        maxWidth: '100%',
+        maxHeight: '45vh',
+        pointerEvents: 'auto',
         overflowY: 'auto',
         p: 0.75,
       }}
