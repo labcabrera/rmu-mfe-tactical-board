@@ -48,6 +48,11 @@ export async function fetchRoundActions(gameId: string, round: number, auth: Aut
   return page.content ?? [];
 }
 
+/** Deletes an action of the round in Tactical, which checks who may and whether it still can be deleted. */
+export async function deleteRoundAction(actionId: string, auth: AuthContextProps): Promise<void> {
+  await callApi(auth, `${apiTacticalUrl}/actions/${encodeURIComponent(actionId)}`, { method: 'DELETE' });
+}
+
 /** What the board reads of every actor in the round: initiative, what keeps it from acting and its movement rate. */
 export async function fetchRoundActors(gameId: string, round: number, auth: AuthContextProps): Promise<RoundActor[]> {
   const url = `${apiTacticalUrl}/actor-rounds?q=gameId==${encodeURIComponent(gameId)};round==${round}&page=0&size=100`;

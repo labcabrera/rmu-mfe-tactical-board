@@ -29,7 +29,9 @@ import {
   type GameNotice,
 } from '@labcabrera-rmu/rmu-react-shared-lib';
 import ActionBar from '../actions/ActionBar';
+import ActionStack from '../actions/ActionStack';
 import { actionBar, needsTarget, type BarButton } from '../actions/action-bar';
+import { actorActionStack } from '../actions/action-stack';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
@@ -65,7 +67,7 @@ import {
   type RoundAction,
   type RoundActor,
 } from '../round/round';
-import { fetchActorProfiles, fetchRoundActions, fetchRoundActors } from '../round/round.api';
+import { deleteRoundAction, fetchActorProfiles, fetchRoundActions, fetchRoundActors } from '../round/round.api';
 
 interface Props {
   game: BoardGame;
@@ -460,6 +462,13 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     });
   }, [selectedActor, game.status, game.phase, profiles, roundActors, roundActions, layout.positions, entries]);
   const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
+  const actorNames = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor.name])), [game.actors]);
+  /** Resolved movements whose token has not been dragged yet, for the stack of actions. */
+  const toMove = useMemo(
+    () =>
+      new Map(entries.filter((entry) => entry.state === 'to-place').map((entry) => [entry.action.id, entry.distance])),
+    [entries]
+  );
   // How far the selected actor gets in a phase at each pace: a guide to choose where it goes.
   const selectedBmr = selectedActor ? rates.get(selectedActor.id) : undefined;
   const paceCircles = useMemo<BoardRange[]>(
@@ -668,6 +677,21 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     }
   }
 
+  /**
+   * Deletes an action of the round from the stack of the selected actor (workspace spec 112). A movement also leaves
+   * the board: its token goes back to where it started.
+   */
+  const deleteAction = (action: RoundAction) =>
+    runBar(async () => {
+      await deleteRoundAction(action.id, authRef.current);
+      if (openAction?.id === action.id) setOpenAction(null);
+      if (boardRef.current.movements?.some((movement) => movement.actionId === action.id)) {
+        onBoard(await removeBoardMovement(game.id, action.id, authRef.current));
+      }
+      await reloadActions();
+      onRefresh(true);
+    });
+
   function cancelPick() {
     const cancelled = pick;
     setPick(null);
@@ -816,19 +840,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const phase = /^phase_(\d+)$/.exec(game.phase)?.[1];
 
   /** "Melee Attack → Glunk": the type of the action as the dashboard names it, and the targets of an attack. */
-  const actionName = (action: RoundAction) => {
-    const targets = [
-      ...new Set(
-        (action.attacks ?? [])
-          .map((attack) => actorsById.get(attack.modifiers?.targetId ?? '')?.name)
-          .filter((name): name is string => !!name)
-      ),
-    ];
-    const name = commonText(action.actionType, { defaultValue: action.actionType });
-    const label = targets.length > 0 ? `${name} → ${targets.join(', ')}` : name;
-    return action.freeAction ? `${t('board-action-free')} · ${label}` : label;
-  };
-
   /** Level, profession and race of a character, category and level of an NPC; the faction when they are not known. */
   const actorSummary = (actor: BoardActor) => {
     const profile = profiles.get(actor.id);
@@ -1178,6 +1189,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                         : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
+          {!editing && selectedActor && roundActions && (
+            <ActionStack
+              actorName={selectedActor.name}
+              actions={actorActionStack(roundActions, selectedActor.id)}
+              actorNames={actorNames}
+              toMove={toMove}
+              canDelete={canAct && game.status === 'in_progress' && !combatUnavailable}
+              busy={barBusy || !!pick}
+              onDelete={(action) => void deleteAction(action)}
+            />
+          )}
           {!editing && canAct && selectedActor && selectedBar && (
             <ActionBar
               actorName={selectedActor.name}
@@ -1299,14 +1321,9 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 <MovementPanel
                   key={selectedActor.id}
                   game={game}
-                  board={board}
                   actor={selectedActor}
                   position={layout.positions[selectedActor.id]}
                   entries={entries.filter((entry) => entry.action.actorId === selectedActor.id)}
-                  actions={(roundActions ?? [])
-                    .filter((action) => action.actorId === selectedActor.id && action.actionType !== 'movement')
-                    .sort((a, b) => a.phaseStart - b.phaseStart)
-                    .map((action) => ({ action, label: actionName(action) }))}
                   bmr={rates.get(selectedActor.id)}
                   canAct={canAct}
                   picking={!!pick}

@@ -10,14 +10,35 @@ export type RoundAction = {
   phaseStart: number;
   phaseEnd?: number | null;
   status: string;
-  movement: { calculated: { distance: number } | null } | null;
-  /** The weapons of an attack, each with its target. */
-  attacks?: { modifiers?: { targetId?: string } }[];
+  movement: { calculated: { distance: number; distanceAdjusted?: number } | null } | null;
+  /** The weapons of an attack, each with its target and, once rolled, what it did. */
+  attacks?: {
+    modifiers?: { targetId?: string };
+    results?: {
+      fumble?: unknown;
+      attackTableEntry?: { damage?: number } | null;
+      criticals?: { result?: { damage?: number } | null }[];
+    } | null;
+  }[];
+  /** Action points spent on it, and the least and the most its type takes. */
+  actionPoints?: number | null;
+  apProfile?: { min: number; max: number } | null;
+  /** Penalty of resolving it with its action points now (0 or negative). */
+  readinessPenalty?: number | null;
+  /** The action of the round before that this one goes on with. */
+  continuesActionId?: string | null;
+  otherAction?: { kind: string } | null;
+  medical?: { procedure: string } | null;
   /** Whether it can be resolved yet, by its action points: `blocked`, `unreachable`, `ready`, `optimal`... */
   readiness?: string | null;
   resolution?: { mode?: string } | null;
-  maneuver?: { skillId?: string | null; result?: { result?: string } | null } | null;
-  spell?: { result?: string | null } | null;
+  maneuver?: {
+    skillId?: string | null;
+    modifiers?: { skillId?: string | null } | null;
+    progress?: number | null;
+    result?: { result?: string; percent?: number | null } | null;
+  } | null;
+  spell?: { result?: string | null; spell?: { name: string } | null } | null;
 };
 
 export type RoundActor = {

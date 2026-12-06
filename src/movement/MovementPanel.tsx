@@ -1,12 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import { useNotify } from '@labcabrera-rmu/rmu-react-shared-lib';
 import type { Board, BoardActor, BoardGame } from '../api/board.dto';
 import type { Point } from '../board/geometry';
-import { isActionClosed } from '../combat/combat';
 import { useBoardText } from '../i18n';
-import type { RoundAction } from '../round/round';
 import { endBoardMovement, removeBoardMovement } from './board-movement.api';
 import { feet, type MovementEntry } from './movement';
 
@@ -24,14 +22,11 @@ export type PickRequest = {
 
 interface Props {
   game: BoardGame;
-  board: Board;
   actor: BoardActor;
   /** Where the token of the actor is; undefined when it is not on the board. */
   position?: Point;
   /** The movement actions of the actor in the round. */
   entries: MovementEntry[];
-  /** Its other actions of the round (workspace spec 107), each with the name the list shows. */
-  actions: { action: RoundAction; label: ReactNode }[];
   /** Base movement rate of the actor, in feet. */
   bmr?: number;
   /** Whether the user acts in the game; Tactical still decides on each actor. */
@@ -48,17 +43,15 @@ interface Props {
 }
 
 /**
- * The actions of the selected actor in the round, with what the board knows of each: how far a resolved movement goes
- * (its token is then dragged on the map) and how to take it back, and the dialog of the combat dashboard that resolves any of them. They are declared with the action
- * bar over the map (workspace spec 110).
+ * The movement of the selected actor: its rate, and its movements of the round with what the board knows of each: how
+ * far a resolved one goes (its token is then dragged on the map) and how to take it back. Its actions are stacked over
+ * the map (workspace spec 112) and declared with the action bar (workspace spec 110).
  */
 const MovementPanel = ({
   game,
-  board,
   actor,
   position,
   entries,
-  actions,
   bmr,
   canAct,
   picking,
@@ -72,10 +65,6 @@ const MovementPanel = ({
   const notify = useNotify();
   const t = useBoardText();
   const [busy, setBusy] = useState(false);
-  // The clicks on the map arrive later: they need the board as it is then.
-  const boardRef = useRef(board);
-  boardRef.current = board;
-
   const phase = Number(/^phase_(\d+)$/.exec(game.phase)?.[1]) || null;
   const canDeclare = canAct && game.status === 'in_progress' && phase !== null && !!position;
   const target = { actorId: actor.id, round: game.round };
@@ -120,43 +109,7 @@ const MovementPanel = ({
         </Typography>
       )}
 
-      {actions.length > 0 && (
-        <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1.5 }}>
-          {actions.map(({ action, label }) => (
-            <Box component="li" key={action.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
-              <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600, flex: 1, minWidth: 110 }}>
-                  {label}
-                  {' · '}
-                  {t('board-phase', { phase: action.phaseStart })}
-                </Typography>
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  color={isActionClosed(action) ? 'default' : 'warning'}
-                  label={t(isActionClosed(action) ? 'board-action-closed' : 'board-action-open')}
-                />
-                <Button
-                  size="small"
-                  variant={isActionClosed(action) || !canAct ? 'text' : 'contained'}
-                  disabled={disabled || combatUnavailable}
-                  onClick={() => onOpenAction(action.id)}
-                >
-                  {t(isActionClosed(action) || !canAct ? 'board-move-details' : 'board-move-resolve')}
-                </Button>
-              </Stack>
-            </Box>
-          ))}
-        </Stack>
-      )}
-
-      {entries.length === 0 ? (
-        actions.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {t('board-move-none')}
-          </Typography>
-        )
-      ) : (
+      {entries.length > 0 && (
         <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1.5 }}>
           {entries.map((entry) => {
             const { action, state, distance } = entry;
