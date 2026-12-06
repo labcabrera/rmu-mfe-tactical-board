@@ -38,6 +38,10 @@ declare module 'tactical/BoardCombat' {
     onChanged: () => void;
     /** Bump it after changing the combat outside the remote. */
     refreshToken?: number;
+    /** The state of the live streams of the board, for the dot of the round header (workspace spec 111). */
+    liveStatus?: 'off' | 'connecting' | 'live' | 'reconnecting' | 'refused';
+    /** The latest notices of the game heard here: an open action among them says it changed elsewhere. */
+    heard?: { event: string; entity: { kind: string; id: string | null } }[];
   }>;
   export default BoardCombat;
 }
