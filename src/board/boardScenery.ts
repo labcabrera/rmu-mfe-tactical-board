@@ -17,6 +17,33 @@ export function isSceneryKind(value: string): value is SceneryKind {
   return Object.prototype.hasOwnProperty.call(sceneryCatalog, value);
 }
 
+/**
+ * The depth of the scenery is its place in the list: each item is drawn over the ones before it, and the tokens of the
+ * actors over all of them. Moves an item one place up (`1`, drawn later) or down (`-1`); the same list when it cannot.
+ */
+export function moveSceneryDepth<T extends { id: string }>(scenery: T[], id: string, step: 1 | -1): T[] {
+  const from = scenery.findIndex((item) => item.id === id);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= scenery.length) return scenery;
+  const moved = scenery.slice();
+  [moved[from], moved[to]] = [moved[to], moved[from]];
+  return moved;
+}
+
+/** Models that are ground: a new one goes under whatever stands on the map. */
+const groundKinds: ReadonlySet<string> = new Set(['road', 'dungeon-floor', 'cave-floor']);
+
+/**
+ * Adds a new item at its depth: on top of everything, or, when it is ground, over the ground already there and under
+ * the rest. The user changes it afterwards with the depth buttons.
+ */
+export function addScenery(scenery: Scenery[], item: Scenery): Scenery[] {
+  if (!groundKinds.has(item.kind)) return [...scenery, item];
+  const firstStanding = scenery.findIndex((each) => !groundKinds.has(each.kind));
+  const at = firstStanding < 0 ? scenery.length : firstStanding;
+  return [...scenery.slice(0, at), item, ...scenery.slice(at)];
+}
+
 export function hitsScenery(item: Scenery, point: Point) {
   const angle = -item.rotation * Math.PI / 180;
   const dx = (point.x - item.position.x) * pixelsPerFoot / item.scale;

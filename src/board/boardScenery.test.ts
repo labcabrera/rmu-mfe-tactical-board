@@ -1,11 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { hitsScenery, sceneryCatalog, type Scenery, type SceneryKind } from './boardScenery';
+import { addScenery, hitsScenery, moveSceneryDepth, sceneryCatalog, type Scenery, type SceneryKind } from './boardScenery';
 import { sceneryCategories } from './sceneryModels';
 
 const item = (kind: SceneryKind): Scenery => ({ id: 's', kind, position: { x: 100, y: 100 }, scale: 1, rotation: 0 });
 // Model units are pixels; the board is in feet.
 const feet = (pixels: number) => pixels / 7.62;
 const at = (x: number, y: number) => ({ x: 100 + feet(x), y: 100 + feet(y) });
+
+describe('moveSceneryDepth', () => {
+  const list = [{ id: 'floor' }, { id: 'wall' }, { id: 'table' }];
+  const ids = (items: { id: string }[]) => items.map((each) => each.id);
+
+  it('moves an item one place over or under its neighbour', () => {
+    expect(ids(moveSceneryDepth(list, 'floor', 1))).toEqual(['wall', 'floor', 'table']);
+    expect(ids(moveSceneryDepth(list, 'table', -1))).toEqual(['floor', 'table', 'wall']);
+    expect(ids(list)).toEqual(['floor', 'wall', 'table']);
+  });
+
+  it('leaves the list as it is at either end and for an unknown item', () => {
+    expect(moveSceneryDepth(list, 'floor', -1)).toBe(list);
+    expect(moveSceneryDepth(list, 'table', 1)).toBe(list);
+    expect(moveSceneryDepth(list, 'nobody', 1)).toBe(list);
+  });
+});
+
+describe('addScenery', () => {
+  it('puts ground under what stands on the map and anything else on top', () => {
+    const road = { ...item('road'), id: 'road' };
+    const house = { ...item('barn'), id: 'house' };
+    const floor = { ...item('dungeon-floor'), id: 'floor' };
+    const table = { ...item('table'), id: 'table' };
+    const placed = [road, house, floor, table].reduce(addScenery, [] as Scenery[]);
+    expect(placed.map((each) => each.id)).toEqual(['road', 'floor', 'house', 'table']);
+  });
+});
 
 describe('scenery catalog', () => {
   it('has every model in a category of the palette', () => {
