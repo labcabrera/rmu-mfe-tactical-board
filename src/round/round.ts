@@ -1,5 +1,7 @@
 // The round of the tactical game as the board shows it: who has the initiative, who has declared in the phase and
 // what the next step is. The rules are the ones of the combat dashboard of rmu-mfe-tactical (`ap-service.ts`).
+import type { ActorEffect } from '@labcabrera-rmu/rmu-react-shared-lib';
+
 /** What the board reads of an action of rmu-api-tactical. Distances are in feet. */
 export type RoundAction = {
   id: string;
@@ -48,7 +50,10 @@ export type RoundActor = {
   imageUrl?: string;
   /** Total of the initiative, null until it is rolled. */
   initiative: number | null;
-  effects: { status: string; value?: number }[];
+  /** Its effects; bleeding, which comes from its injuries, is one of them here as in the combat dashboard. */
+  effects: ActorEffect[];
+  /** What makes up its penalty: hit points, effects, armour... */
+  penalties?: { source: string; value: number }[];
   /** Hit points now and at full health. */
   hp?: { current: number; max: number };
   apCapacity?: number[];

@@ -34,6 +34,7 @@ import { actionBar, needsTarget, type BarButton } from '../actions/action-bar';
 import { actorActionStack } from '../actions/action-stack';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
+import ActorEffects from '../board/ActorEffects';
 import { BoardEditor } from '../board/BoardEditor';
 import { GameBoard, type BoardPath, type BoardRange, type BoardToken, type PendingMove } from '../board/GameBoard';
 import {
@@ -467,6 +468,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     });
   }, [selectedActor, game.status, game.phase, profiles, roundActors, roundActions, layout.positions, entries]);
   const toPlace = entries.filter((entry) => entry.state === 'to-place' && actorsById.has(entry.action.actorId));
+  const selectedRound = selectedActor && roundActors?.find((each) => each.actorId === selectedActor.id);
   const actorNames = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor.name])), [game.actors]);
   /** Resolved movements whose token has not been dragged yet, for the stack of actions. */
   const toMove = useMemo(
@@ -1194,7 +1196,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                         : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
-          {/* The stack of actions (left) and the action bar (centre) share the lower edge of the map. */}
+          {/* The stack of actions (left), the action bar (centre) and the effects (right) share the lower edge of the map. */}
           <Box
             sx={{
               position: 'absolute',
@@ -1204,7 +1206,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               bottom: 12,
               // The bar is centred on the map while it fits beside the stack; on a narrow map it moves right, then scrolls.
               display: 'grid',
-              gridTemplateColumns: 'minmax(auto, 1fr) minmax(0, auto) minmax(0, 1fr)',
+              gridTemplateColumns: 'minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)',
               alignItems: 'end',
               columnGap: 1,
               pointerEvents: 'none',
@@ -1229,6 +1231,14 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 pick={pick}
                 onCancelPick={cancelPick}
                 onPress={(button, anchorEl) => pressBar(selectedActor, button, anchorEl)}
+              />
+            )}
+            {!editing && selectedActor && selectedRound && (
+              <ActorEffects
+                actorName={selectedActor.name}
+                effects={selectedRound.effects}
+                penalties={selectedRound.penalties ?? []}
+                nameOf={(actorId) => actorNames.get(actorId)}
               />
             )}
           </Box>
