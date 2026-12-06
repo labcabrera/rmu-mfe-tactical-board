@@ -33,7 +33,7 @@ import { actionBar, needsTarget, type BarButton } from '../actions/action-bar';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
-import { GameBoard, type BoardPath, type BoardRange, type BoardToken } from '../board/GameBoard';
+import { GameBoard, type BoardPath, type BoardRange, type BoardToken, type PendingMove } from '../board/GameBoard';
 import {
   addScenery,
   isSceneryKind,
@@ -50,13 +50,8 @@ import { actorAt, attackLines, distancesFrom, isActionClosed, isAttack } from '.
 import { useBoardText } from '../i18n';
 import { boardEventsUrl, gameEventsUrl, reloadFor, useMemberNames } from '../live/live-updates';
 import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
-import {
-  placeBoardMovement,
-  removeBoardMovement,
-  setActorFacing,
-  setBoardMovement,
-} from '../movement/board-movement.api';
-import { canDeclareMovement, feet, landingPoint, movementEntries, paceRanges } from '../movement/movement';
+import { endBoardMovement, removeBoardMovement, setActorFacing } from '../movement/board-movement.api';
+import { canDeclareMovement, feet, movementEntries, paceRanges } from '../movement/movement';
 import { declareMovement } from '../movement/tactical.api';
 import {
   actionMarkers,
@@ -520,6 +515,23 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       })),
     [roundActions, layout.positions]
   );
+  // Resolved movements whose token has not been taken to where they end (the drag is for whoever acts in the game).
+  const pendingMoves = useMemo<PendingMove[]>(
+    () =>
+      entries
+        .filter(({ action, state }) => state === 'to-place' && !!layout.positions[action.actorId])
+        .map(({ action, distance }) => ({ tokenId: action.actorId, distance, draggable: canAct })),
+    [entries, layout.positions, canAct]
+  );
+  // The movement the user can place now: the one of the selected actor, or the only one there is.
+  const dragMove =
+    pendingMoves.find((move) => move.draggable && move.tokenId === selectedActor?.id) ??
+    (pendingMoves.filter((move) => move.draggable).length === 1
+      ? pendingMoves.find((move) => move.draggable)
+      : undefined);
+  const dragHint =
+    dragMove &&
+    t('board-move-hint-drag', { name: actorsById.get(dragMove.tokenId)?.name, distance: feet(dragMove.distance) });
   const shownPaths = [...(showPaths ? paths : []), ...(showAttacks ? attackPaths : [])];
 
   /** Opens an action in the dialog of the dashboard; an attack goes with the distances the board measures. */
@@ -574,28 +586,32 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     }
   }
 
-  /** A movement is declared with its destination: a click on the map. */
+  /**
+   * A movement is declared like any other action, without saying where it goes: once it is resolved and its distance
+   * is known, its token is dragged inside the circle of that distance.
+   */
   function declareMove(actor: BoardActor, free: boolean) {
     const phaseStart = Number(/^phase_(\d+)$/.exec(game.phase)?.[1]);
     if (!phaseStart) return;
-    setPick({
-      hint: t('board-move-hint-destination', { name: actor.name }),
-      onPoint: (destination) =>
-        void runBar(async () => {
-          const action = await declareMovement(
-            { gameId: game.id, actorId: actor.id, phase: phaseStart, free },
-            authRef.current
-          );
-          try {
-            const target = { actorId: actor.id, round: game.round, destination };
-            onBoard(await setBoardMovement(game.id, action.id, target, authRef.current));
-          } finally {
-            // Declared in Tactical even when the board could not keep its destination.
-            await reloadActions();
-            setCombatToken((token) => token + 1);
-          }
-        }),
+    void runBar(async () => {
+      try {
+        await declareMovement({ gameId: game.id, actorId: actor.id, phase: phaseStart, free }, authRef.current);
+      } finally {
+        await reloadActions();
+        setCombatToken((token) => token + 1);
+      }
     });
+  }
+
+  /** The token of a resolved movement was dropped: the movement ends there. */
+  async function dropMovement(actorId: string, to: Point) {
+    const entry = entries.find(({ action, state }) => action.actorId === actorId && state === 'to-place');
+    if (!entry) return;
+    try {
+      onBoard(await endBoardMovement(game.id, entry.action.id, { actorId, round: game.round }, to, authRef.current));
+    } catch (error) {
+      notify.error(error);
+    }
   }
 
   /** Turns the actor to face the point clicked on the map. */
@@ -621,23 +637,32 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     else setDeclaring({ actorId: actor.id, anchorEl, entryKey: button.key, requestId: Date.now() });
   }
 
-  /** A movement resolved in the dialog: its token covers the distance towards the destination (workspace spec 106). */
+  /**
+   * A movement resolved in the dialog. With a distance, its actor is selected and the dialog closed, so the user sees
+   * the circle and drags the token; without one there is nothing to place.
+   */
   async function handleActionChanged(action: {
     id: string;
+    actorId?: string;
     actionType: string;
     status: string;
     movement?: { calculated?: { distance: number } | null } | null;
   }) {
     if (action.actionType !== 'movement' || action.status !== 'completed') return;
-    const current = boardRef.current;
-    const movement = current.movements?.find((each) => each.actionId === action.id);
-    if (!movement || movement.to) return;
     const distance = action.movement?.calculated?.distance ?? 0;
+    if (distance > 0) {
+      await reloadActions();
+      if (action.actorId && layout.positions[action.actorId]) {
+        setSelection({ type: 'character', id: action.actorId });
+        setOpenAction(null);
+      }
+      return;
+    }
+    // A destination kept from before this way of moving is of no use any more.
+    const movement = boardRef.current.movements?.find((each) => each.actionId === action.id);
+    if (!movement || movement.to) return;
     try {
-      if (distance > 0) {
-        const to = landingPoint(movement.from, movement.destination, distance, current.dimensions);
-        onBoard(await placeBoardMovement(game.id, action.id, to, authRef.current));
-      } else onBoard(await removeBoardMovement(game.id, action.id, authRef.current));
+      onBoard(await removeBoardMovement(game.id, action.id, authRef.current));
     } catch (error) {
       notify.error(error);
     }
@@ -1094,9 +1119,16 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             tokens={tokens}
             scenery={layout.scenery}
             paths={editing ? undefined : shownPaths}
-            ranges={editing || pick?.range !== undefined ? undefined : ranges}
+            // While a movement waits for its token, only its circle is drawn around it.
+            ranges={
+              editing || pick?.range !== undefined || pendingMoves.some((move) => move.tokenId === selectedActor?.id)
+                ? undefined
+                : ranges
+            }
             movementRange={editing ? undefined : pick?.range}
             pickingDestination={!editing && !!pick}
+            moves={editing || pick ? undefined : pendingMoves}
+            onMoveDrop={dropMovement}
             onDestination={(point) => {
               // A click that is not what the request waits for keeps it waiting.
               if (pick?.onPoint(point) !== false) setPick((current) => (current === pick ? null : current));
@@ -1141,7 +1173,9 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                     ? t('board-hint-edit')
                     : pick
                       ? pick.hint
-                      : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
+                      : dragHint
+                        ? dragHint
+                        : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
             </Typography>
           </Box>
           {!editing && canAct && selectedActor && selectedBar && (
@@ -1276,7 +1310,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                   bmr={rates.get(selectedActor.id)}
                   canAct={canAct}
                   picking={!!pick}
-                  onPick={setPick}
                   onOpenAction={openActionById}
                   combatUnavailable={combatUnavailable}
                   onBoard={onBoard}

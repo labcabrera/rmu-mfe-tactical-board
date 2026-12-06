@@ -35,6 +35,17 @@ export function reachableDestination(origin: Point, destination: Point, range: n
   };
 }
 
+/**
+ * Where a token dragged to `point` ends when its movement covers `range` feet from `origin`: the point itself inside
+ * the circle, or the point of the circle towards it; never off the board. To a tenth of a foot.
+ */
+export function movementDrop(origin: Point, point: Point, range: number, board: BoardDimensions): Point {
+  const reached = clampToBoard(reachableDestination(origin, point, Math.max(0, range)), board);
+  // Rounding must not push it over the circle.
+  const tenth = (value: number, from: number) => (value >= from ? Math.floor(value * 10) : Math.ceil(value * 10)) / 10;
+  return { x: tenth(reached.x, origin.x), y: tenth(reached.y, origin.y) };
+}
+
 export function isOnBoard({ x, y }: Point, board: BoardDimensions) {
   return x >= 0 && x <= board.width && y >= 0 && y <= board.height;
 }

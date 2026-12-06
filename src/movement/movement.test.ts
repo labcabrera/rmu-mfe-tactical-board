@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardMovement } from '../api/board.dto';
-import { canDeclareMovement, feet, landingPoint, movementEntries, movementState, paceRanges } from './movement';
+import { canDeclareMovement, feet, movementEntries, movementState, paceRanges } from './movement';
 import type { MovementAction } from './tactical.api';
-
-const board = { width: 500, height: 350, grid: 5 };
 
 const action = (change: Partial<MovementAction> = {}): MovementAction => ({
   id: 'a1',
@@ -28,22 +26,6 @@ const movement = (change: Partial<BoardMovement> = {}): BoardMovement => ({
   destination: { x: 110, y: 10 },
   to: null,
   ...change,
-});
-
-describe('landingPoint', () => {
-  it('stops short of a destination beyond the distance, on the straight line', () => {
-    expect(landingPoint({ x: 10, y: 10 }, { x: 110, y: 10 }, 40, board)).toEqual({ x: 50, y: 10 });
-    expect(landingPoint({ x: 0, y: 0 }, { x: 30, y: 40 }, 25, board)).toEqual({ x: 15, y: 20 });
-  });
-
-  it('ends at a destination within the distance', () => {
-    expect(landingPoint({ x: 10, y: 10 }, { x: 30, y: 10 }, 40, board)).toEqual({ x: 30, y: 10 });
-  });
-
-  it('does not move without distance and stays on the board', () => {
-    expect(landingPoint({ x: 10, y: 10 }, { x: 110, y: 10 }, 0, board)).toEqual({ x: 10, y: 10 });
-    expect(landingPoint({ x: 490, y: 10 }, { x: 600, y: 10 }, 50, board)).toEqual({ x: 500, y: 10 });
-  });
 });
 
 describe('movementState', () => {

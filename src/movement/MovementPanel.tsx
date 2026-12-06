@@ -7,8 +7,8 @@ import type { Point } from '../board/geometry';
 import { isActionClosed } from '../combat/combat';
 import { useBoardText } from '../i18n';
 import type { RoundAction } from '../round/round';
-import { placeBoardMovement, removeBoardMovement, setBoardMovement } from './board-movement.api';
-import { feet, landingPoint, type MovementEntry } from './movement';
+import { endBoardMovement, removeBoardMovement } from './board-movement.api';
+import { feet, type MovementEntry } from './movement';
 
 /**
  * A click on the map the board is waiting for: `range` draws a circle of that many feet around the token. `onPoint`
@@ -37,7 +37,6 @@ interface Props {
   /** Whether the user acts in the game; Tactical still decides on each actor. */
   canAct: boolean;
   picking: boolean;
-  onPick(request: PickRequest): void;
   /** Opens the action in the resolution dialog of the combat dashboard. */
   onOpenAction(actionId: string): void;
   /** The combat of rmu-mfe-tactical could not be loaded: nothing is declared or resolved here. */
@@ -49,8 +48,8 @@ interface Props {
 }
 
 /**
- * The actions of the selected actor in the round, with what the board knows of each: where a movement goes and how to
- * place or undo it, and the dialog of the combat dashboard that resolves any of them. They are declared with the action
+ * The actions of the selected actor in the round, with what the board knows of each: how far a resolved movement goes
+ * (its token is then dragged on the map) and how to take it back, and the dialog of the combat dashboard that resolves any of them. They are declared with the action
  * bar over the map (workspace spec 110).
  */
 const MovementPanel = ({
@@ -63,7 +62,6 @@ const MovementPanel = ({
   bmr,
   canAct,
   picking,
-  onPick,
   onOpenAction,
   combatUnavailable,
   onBoard,
@@ -93,40 +91,12 @@ const MovementPanel = ({
     }
   }
 
-  function changeDestination(entry: MovementEntry) {
-    onPick({
-      hint: t('board-move-hint-destination', { name: actor.name }),
-      onPoint: (destination) =>
-        void run(async () =>
-          onBoard(await setBoardMovement(game.id, entry.action.id, { ...target, destination }, auth))
-        ),
+  /** The movement covered no ground worth showing: its token stays where it is. */
+  const stay = (entry: MovementEntry) =>
+    void run(async () => {
+      if (!position) return;
+      onBoard(await endBoardMovement(game.id, entry.action.id, target, position, auth));
     });
-  }
-
-  async function placeAt(actionId: string, distance: number, movement: { from: Point; destination: Point }) {
-    const to = landingPoint(movement.from, movement.destination, distance, boardRef.current.dimensions);
-    onBoard(await placeBoardMovement(game.id, actionId, to, auth));
-  }
-
-  function place(entry: MovementEntry) {
-    const { action, movement, distance } = entry;
-    if (movement) {
-      void run(() => placeAt(action.id, distance, movement));
-      return;
-    }
-    // Resolved in the combat dashboard, which knows no destination: the distance is drawn and a click gives the way.
-    onPick({
-      range: distance,
-      hint: t('board-move-hint-place', { name: actor.name, distance: feet(distance) }),
-      onPoint: (destination) =>
-        void run(async () => {
-          const saved = await setBoardMovement(game.id, action.id, { ...target, destination }, auth);
-          onBoard(saved);
-          const stored = saved.movements?.find((each) => each.actionId === action.id);
-          if (stored) await placeAt(action.id, distance, stored);
-        }),
-    });
-  }
 
   const undo = (entry: MovementEntry) =>
     void run(async () => onBoard(await removeBoardMovement(game.id, entry.action.id, auth)));
@@ -189,7 +159,7 @@ const MovementPanel = ({
       ) : (
         <Stack component="ul" spacing={1} sx={{ listStyle: 'none', p: 0, m: 0, mt: 1.5 }}>
           {entries.map((entry) => {
-            const { action, movement, state, distance } = entry;
+            const { action, state, distance } = entry;
             return (
               <Box component="li" key={action.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
                 <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
@@ -204,11 +174,16 @@ const MovementPanel = ({
                     color={state === 'to-place' ? 'warning' : 'default'}
                     label={
                       state === 'open'
-                        ? t(movement ? 'board-move-state-open' : 'board-move-state-no-destination')
+                        ? t('board-move-state-open')
                         : t(`board-move-state-${state}`, { distance: feet(distance) })
                     }
                   />
                 </Stack>
+                {canAct && state === 'to-place' && position && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                    {t('board-move-drag-help', { distance: feet(distance) })}
+                  </Typography>
+                )}
                 {canAct && state !== 'closed' && (
                   <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
                     {state === 'open' && (
@@ -221,16 +196,11 @@ const MovementPanel = ({
                         >
                           {t('board-move-resolve')}
                         </Button>
-                        {position && (
-                          <Button size="small" disabled={disabled} onClick={() => changeDestination(entry)}>
-                            {t(movement ? 'board-move-change-destination' : 'board-move-set-destination')}
-                          </Button>
-                        )}
                       </>
                     )}
                     {state === 'to-place' && position && (
-                      <Button size="small" variant="contained" disabled={disabled} onClick={() => place(entry)}>
-                        {t('board-move-place')}
+                      <Button size="small" disabled={disabled} onClick={() => stay(entry)}>
+                        {t('board-move-stay')}
                       </Button>
                     )}
                     {state === 'placed' && (
