@@ -194,7 +194,12 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [roundActions, setRoundActions] = useState<RoundAction[] | null>(null);
   const [roundActors, setRoundActors] = useState<RoundActor[]>([]);
   const [profiles, setProfiles] = useState<Map<string, ActorProfile>>(() => new Map());
-  const [sort, setSort] = useState<ActorSort>('name');
+  // Past the initiative phase every initiative is rolled: the actors are listed by it unless the user picks the name.
+  const initiativesRolled = game.phase !== 'initiative';
+  const [sort, setSort] = useState<ActorSort>(initiativesRolled ? 'initiative' : 'name');
+  useEffect(() => {
+    setSort(initiativesRolled ? 'initiative' : 'name');
+  }, [initiativesRolled, game.round]);
   // What the board draws besides the layout: chosen in the View menu and kept in this browser.
   const [showEngagement, setShowEngagement] = useState(() => readFlag(engagementKey, true));
   const [showPaces, setShowPaces] = useState(() => readFlag(pacesKey, true));
