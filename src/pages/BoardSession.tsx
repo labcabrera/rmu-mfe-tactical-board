@@ -35,7 +35,9 @@ import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import { BoardEditor } from '../board/BoardEditor';
 import { GameBoard, type BoardPath, type BoardRange, type BoardToken } from '../board/GameBoard';
 import {
+  addScenery,
   isSceneryKind,
+  moveSceneryDepth,
   type BoardSelection,
   type Scenery,
   type SceneryKind,
@@ -664,11 +666,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     let id = `s-${Date.now().toString(36)}-${nextSceneryId.current++}`;
     while (used.has(id)) id = `s-${Date.now().toString(36)}-${nextSceneryId.current++}`;
     const item: Scenery = { id, kind, position, scale: 1, rotation: 0 };
-    // Roads lie under everything else.
-    setLayout((previous) => ({
-      ...previous,
-      scenery: kind === 'road' ? [item, ...previous.scenery] : [...previous.scenery, item],
-    }));
+    // Roads and floors lie under everything else.
+    setLayout((previous) => ({ ...previous, scenery: addScenery(previous.scenery, item) }));
     select({ type: 'scenery', id });
   }
 
@@ -694,6 +693,11 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       ...previous,
       scenery: previous.scenery.map((item) => (item.id === selectedScenery.id ? { ...item, ...change } : item)),
     }));
+  }
+
+  function moveSelectedDepth(step: 1 | -1) {
+    if (!selectedScenery) return;
+    setLayout((previous) => ({ ...previous, scenery: moveSceneryDepth(previous.scenery, selectedScenery.id, step) }));
   }
 
   /** Deleting a token only takes it off the board: the actor stays in the game, waiting to be placed. */
@@ -1215,6 +1219,13 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               <BoardEditor
                 placing={placing}
                 selectedScenery={selectedScenery}
+                depth={
+                  selectedScenery && {
+                    index: layout.scenery.indexOf(selectedScenery) + 1,
+                    total: layout.scenery.length,
+                  }
+                }
+                onDepth={moveSelectedDepth}
                 selectedCharacter={selectedActor?.name}
                 onChoose={(kind) => {
                   setSelection(null);

@@ -5,7 +5,7 @@ import {
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BoardEditor } from '../src/board/BoardEditor';
 import { GameBoard } from '../src/board/GameBoard';
-import { sceneryCatalog, type BoardSelection, type Scenery, type SceneryKind } from '../src/board/boardScenery';
+import { addScenery, moveSceneryDepth, sceneryCatalog, type BoardSelection, type Scenery, type SceneryKind } from '../src/board/boardScenery';
 import { createDemoScenery } from './demoScenery';
 import {
   board, distanceBetween, isOnBoard, phases, type Character, type Declaration,
@@ -139,7 +139,7 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
 
   function placeScenery(kind: SceneryKind, position: Point) {
     const item: Scenery = { id: `placed-${nextSceneryId.current++}`, kind, position, scale: 1, rotation: 0 };
-    setScenery((previous) => kind === 'road' ? [item, ...previous] : [...previous, item]);
+    setScenery((previous) => addScenery(previous, item));
     selectEditorEntity({ type: 'scenery', id: item.id });
   }
 
@@ -355,6 +355,8 @@ function GameSession({ characters, round, client, gameId, gameName }: GameData &
             <BoardEditor
               placing={placing}
               selectedScenery={editorScenery}
+              depth={editorScenery && { index: scenery.indexOf(editorScenery) + 1, total: scenery.length }}
+              onDepth={(step) => editorScenery && setScenery((previous) => moveSceneryDepth(previous, editorScenery.id, step))}
               selectedCharacter={editorCharacter?.name}
               onChoose={(kind) => {
                 setEditorSelection(null);

@@ -1,3 +1,5 @@
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import { Box, Button, ButtonBase, Paper, Slider, Stack, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { useBoardText } from '../i18n';
@@ -28,13 +30,19 @@ function SceneryThumbnail({ kind }: { kind: SceneryKind }) {
 interface Props {
   placing: SceneryKind | null;
   selectedScenery?: Scenery;
+  /** The depth of the selected scenery, from 1 (under everything), and how many items there are. */
+  depth?: { index: number; total: number };
   selectedCharacter?: string;
   onChoose(kind: SceneryKind | null): void;
   onTransform(change: Partial<Pick<Scenery, 'scale' | 'rotation'>>): void;
+  /** Draws the selected scenery one place over (`1`) or under (`-1`) the others. */
+  onDepth(step: 1 | -1): void;
   onDelete(): void;
 }
 
-export function BoardEditor({ placing, selectedScenery, selectedCharacter, onChoose, onTransform, onDelete }: Props) {
+export function BoardEditor({
+  placing, selectedScenery, depth, selectedCharacter, onChoose, onTransform, onDepth, onDelete,
+}: Props) {
   const t = useBoardText();
   const [category, setCategory] = useState<SceneryCategory>('Buildings');
   const sceneryName = (kind: SceneryKind) => t(`board-scenery-${kind}`);
@@ -55,7 +63,7 @@ export function BoardEditor({ placing, selectedScenery, selectedCharacter, onCho
           {t('board-palette-help')}
         </Typography>
         <Box role="group" aria-label={t('board-scenery-categories')} sx={{
-          display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 0.5, mb: 1.25,
+          display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 0.5, mb: 1.25,
         }}>
           {sceneryCategories.map((entry) => (
             <Button key={entry} size="small" variant={category === entry ? 'contained' : 'outlined'}
@@ -110,6 +118,21 @@ export function BoardEditor({ placing, selectedScenery, selectedCharacter, onCho
             <Slider min={-180} max={180} step={1} value={selectedScenery.rotation}
               aria-labelledby="scenery-rotation-label" getAriaValueText={(value) => `${value}°`}
               onChange={(_, value) => { if (typeof value === 'number') onTransform({ rotation: value }); }} />
+            {depth && (
+              <>
+                <Typography id="scenery-depth-label" variant="body2">{t('board-scenery-depth', depth)}</Typography>
+                <Stack direction="row" spacing={1} role="group" aria-labelledby="scenery-depth-label">
+                  <Button size="small" variant="outlined" fullWidth disabled={depth.index <= 1}
+                    startIcon={<ArrowDownwardIcon fontSize="small" />} onClick={() => onDepth(-1)}>
+                    {t('board-scenery-backward')}
+                  </Button>
+                  <Button size="small" variant="outlined" fullWidth disabled={depth.index >= depth.total}
+                    startIcon={<ArrowUpwardIcon fontSize="small" />} onClick={() => onDepth(1)}>
+                    {t('board-scenery-forward')}
+                  </Button>
+                </Stack>
+              </>
+            )}
           </Stack>
         ) : (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
