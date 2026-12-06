@@ -79,7 +79,8 @@ export function stackActionResult(action: RoundAction): StackResult | null {
     return damage > 0 ? { kind: 'damage', damage } : { kind: 'miss' };
   }
   const moved = action.movement?.calculated;
-  if (moved) return { kind: 'distance', feet: moved.distanceAdjusted ?? moved.distance };
+  // The distance the board draws as the circle of the movement, not the one adjusted for the dashboard.
+  if (moved) return { kind: 'distance', feet: moved.distance };
   if (action.spell?.result) return { kind: 'spell', result: action.spell.result };
   const maneuver = action.maneuver?.result;
   if (maneuver?.result) return { kind: 'maneuver', result: maneuver.result };

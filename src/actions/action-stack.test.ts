@@ -87,7 +87,7 @@ describe('what a rectangle says', () => {
       status: 'completed',
       movement: { calculated: { distance: 20, distanceAdjusted: 15 } },
     });
-    expect(stackActionResult(moved)).toEqual({ kind: 'distance', feet: 15 });
+    expect(stackActionResult(moved)).toEqual({ kind: 'distance', feet: 20 });
   });
 
   it('marks a fumbled attack as failed', () => {
