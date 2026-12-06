@@ -1,4 +1,4 @@
-export const sceneryCategories = ['Buildings', 'Nature', 'Props'] as const;
+export const sceneryCategories = ['Buildings', 'Ruins', 'Nature', 'Props'] as const;
 
 export type SceneryCategory = (typeof sceneryCategories)[number];
 
@@ -48,6 +48,32 @@ function circle(ctx: Canvas, x: number, y: number, radius: number, fill: string)
   ctx.fillStyle = fill;
   ctx.fill();
 }
+
+function line(ctx: Canvas, points: readonly Vertex[], stroke: string, width = 2) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.lineWidth = 2;
+}
+
+function rect(ctx: Canvas, x: number, y: number, width: number, height: number, fill: string) {
+  ctx.fillStyle = fill;
+  ctx.fillRect(x, y, width, height);
+}
+
+/** Loose stones around a ruin. */
+function rubble(ctx: Canvas, stones: readonly (readonly [x: number, y: number, size: number])[], fill: string) {
+  for (const [x, y, size] of stones) {
+    polygon(ctx, [[x, y], [x + size, y - size * 0.3], [x + size * 1.2, y + size * 0.6], [x + size * 0.2, y + size * 0.9]],
+      fill, '#373b33');
+  }
+}
+
+const inRect = ([x, y]: Vertex, left: number, top: number, right: number, bottom: number) =>
+  x >= left && x <= right && y >= top && y <= bottom;
 
 export const sceneryCatalog = {
   building: {
@@ -205,7 +231,7 @@ export const sceneryCatalog = {
     },
   },
   'ruined-house': {
-    label: 'Ruined house', category: 'Buildings', width: 214, height: 152,
+    label: 'Ruined house', category: 'Ruins', width: 214, height: 152,
     draw(ctx) {
       polygon(ctx, [[-103, -65], [94, -70], [104, 69], [-88, 72]], '#49473c');
       polygon(ctx, [[-104, -64], [-25, -69], [-16, -56], [-88, -51], [-86, 22], [-99, 29]], '#9b8e73', '#373b33');
@@ -217,6 +243,293 @@ export const sceneryCatalog = {
         ctx.fillStyle = '#a0947a';
         ctx.fillRect(x, y, 10, 7);
       }
+    },
+  },
+  'long-house': {
+    label: 'Long house', category: 'Buildings', width: 336, height: 126,
+    draw(ctx) {
+      rect(ctx, -158, -50, 326, 113, '#151a14a0');
+      rect(ctx, -168, -63, 326, 113, '#4a3d2a');
+      polygon(ctx, [[-164, -59], [154, -59], [154, -6], [-164, -6]], '#a8904f');
+      polygon(ctx, [[-164, -6], [154, -6], [154, 46], [-164, 46]], '#82703f');
+      for (let x = -152; x < 150; x += 14) {
+        line(ctx, [[x, -57], [x + 3, -9]], '#c2a964', 1.5);
+        line(ctx, [[x + 5, -3], [x + 2, 44]], '#65562f', 1.5);
+      }
+      rect(ctx, -164, -9, 318, 5, '#5e4b2c');
+      // Smoke holes over the hearths.
+      for (const x of [-70, 60]) {
+        rect(ctx, x - 9, -13, 18, 13, '#2a2219');
+        rect(ctx, x - 6, -10, 12, 7, '#15120e');
+      }
+      rect(ctx, -22, 46, 44, 9, '#6f5a3c');
+    },
+  },
+  'l-house': {
+    label: 'L-shaped house', category: 'Buildings', width: 236, height: 206,
+    hit: (point) => inRect(point, -118, -103, 118, -5) || inRect(point, 14, -5, 118, 103),
+    draw(ctx) {
+      polygon(ctx, [[-108, -93], [124, -93], [124, 109], [24, 109], [24, 5], [-108, 5]], '#151a14a0');
+      polygon(ctx, [[-118, -103], [114, -103], [114, 99], [14, 99], [14, -5], [-118, -5]], '#5a4636');
+      // Main roof, with its ridge along the long side.
+      polygon(ctx, [[-113, -98], [109, -98], [64, -54], [-113, -54]], '#a3553c');
+      polygon(ctx, [[-113, -54], [64, -54], [19, -10], [-113, -10]], '#7c4130');
+      // Wing, with its ridge across.
+      polygon(ctx, [[109, -98], [109, 94], [64, 94], [64, -54]], '#8e4a35');
+      polygon(ctx, [[64, -54], [64, 94], [19, 94], [19, -10]], '#b05f43');
+      for (let x = -100; x < 60; x += 15) line(ctx, [[x, -96], [x, -56]], '#bd6c4f', 1.5);
+      for (let y = -40; y < 92; y += 15) line(ctx, [[21, y], [62, y]], '#c9785a', 1.5);
+      line(ctx, [[-113, -54], [64, -54], [64, 94]], '#d99a78', 3);
+      line(ctx, [[64, -54], [109, -98]], '#d99a78', 2);
+      line(ctx, [[64, -54], [19, -10]], '#d99a78', 2);
+      rect(ctx, -84, -78, 22, 22, '#3a2f29');
+      rect(ctx, -81, -81, 20, 20, '#9a8a76');
+      rect(ctx, -77, -77, 12, 12, '#2c2420');
+      rect(ctx, -60, -5, 34, 8, '#7a6652');
+    },
+  },
+  barn: {
+    label: 'Barn', category: 'Buildings', width: 256, height: 176,
+    draw(ctx) {
+      rect(ctx, -118, -76, 246, 164, '#151a14a0');
+      rect(ctx, -128, -88, 246, 164, '#3d2f24');
+      polygon(ctx, [[-124, -84], [114, -84], [114, -6], [-124, -6]], '#6f5038');
+      polygon(ctx, [[-124, -6], [114, -6], [114, 72], [-124, 72]], '#56402e');
+      for (let x = -110; x < 112; x += 20) {
+        line(ctx, [[x, -82], [x, -8]], '#8a6747', 1.5);
+        line(ctx, [[x, -4], [x, 70]], '#3f2f22', 1.5);
+      }
+      rect(ctx, -124, -9, 238, 6, '#a07a52');
+      // Double doors, ajar, and the hay loft hatch.
+      polygon(ctx, [[-36, 72], [-2, 72], [-8, 88], [-40, 84]], '#8b6a45', '#3d2f24');
+      polygon(ctx, [[2, 72], [36, 72], [40, 84], [8, 88]], '#8b6a45', '#3d2f24');
+      rect(ctx, 60, -62, 30, 26, '#2b211a');
+      rect(ctx, 64, -58, 22, 18, '#c9b064');
+    },
+  },
+  tower: {
+    label: 'Tower', category: 'Buildings', width: 140, height: 140, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 8, 9, 66, '#121814a0');
+      circle(ctx, 0, 0, 68, '#6f6e63');
+      for (let i = 0; i < 12; i++) {
+        const angle = i * Math.PI / 6;
+        ctx.save();
+        ctx.rotate(angle);
+        rect(ctx, 54, -9, 15, 18, '#99968a');
+        rect(ctx, 54, -9, 15, 4, '#b4b1a3');
+        ctx.restore();
+      }
+      circle(ctx, 0, 0, 53, '#4f5149');
+      circle(ctx, 0, 0, 49, '#67685d');
+      for (const radius of [16, 32]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = '#55564d';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.lineWidth = 2;
+      rect(ctx, -32, 8, 22, 22, '#3c2f22');
+      rect(ctx, -30, 10, 18, 18, '#7b5d3c');
+      line(ctx, [[-30, 19], [-12, 19]], '#3c2f22', 2);
+    },
+  },
+  'round-hut': {
+    label: 'Round hut', category: 'Buildings', width: 108, height: 108, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 6, 7, 50, '#121814a0');
+      circle(ctx, 0, 0, 52, '#6d5a36');
+      circle(ctx, 0, 0, 48, '#a48d52');
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 48, -0.3, Math.PI - 0.3);
+      ctx.closePath();
+      ctx.fillStyle = '#86733f';
+      ctx.fill();
+      for (let i = 0; i < 16; i++) {
+        const angle = i * Math.PI / 8 + 0.1;
+        line(ctx, [[8 * Math.cos(angle), 8 * Math.sin(angle)], [46 * Math.cos(angle), 46 * Math.sin(angle)]],
+          i % 2 ? '#c3ab68' : '#6a5a31', 1.5);
+      }
+      circle(ctx, 0, 0, 8, '#4a3d25');
+      circle(ctx, 0, 0, 4, '#1c1711');
+      rect(ctx, -11, 46, 22, 8, '#5a4a30');
+    },
+  },
+  manor: {
+    label: 'Manor', category: 'Buildings', width: 346, height: 246,
+    hit: (point) => inRect(point, -173, -123, 173, -23) || inRect(point, -173, -23, -73, 123)
+      || inRect(point, 73, -23, 173, 123),
+    draw(ctx) {
+      const outline = [[-173, -123], [173, -123], [173, 123], [73, 123], [73, -23], [-73, -23], [-73, 123],
+        [-173, 123]] as const;
+      ctx.save();
+      ctx.translate(10, 10);
+      polygon(ctx, [outline[0], ...outline.slice(1)], '#151a14a0');
+      ctx.restore();
+      // Paved courtyard between the wings.
+      rect(ctx, -73, -23, 146, 146, '#5b584c');
+      for (let y = -5; y < 120; y += 22) line(ctx, [[-71, y], [71, y]], '#4b493f', 1);
+      for (let x = -50; x < 70; x += 28) line(ctx, [[x, -21], [x, 121]], '#4b493f', 1);
+      polygon(ctx, [outline[0], ...outline.slice(1)], '#3f4347');
+      // Slate roofs: the main body and the two wings.
+      polygon(ctx, [[-168, -118], [168, -118], [118, -73], [-118, -73]], '#6f7a80');
+      polygon(ctx, [[-118, -73], [118, -73], [78, -28], [-78, -28]], '#4f585e');
+      polygon(ctx, [[-168, -118], [-118, -73], [-118, 118], [-168, 118]], '#5c666c');
+      polygon(ctx, [[-118, -73], [-78, -28], [-78, 118], [-118, 118]], '#7c888d');
+      polygon(ctx, [[168, -118], [118, -73], [118, 118], [168, 118]], '#49525a');
+      polygon(ctx, [[118, -73], [78, -28], [78, 118], [118, 118]], '#66727a');
+      line(ctx, [[-118, 118], [-118, -73], [118, -73], [118, 118]], '#a9b3b4', 3);
+      line(ctx, [[-168, -118], [-118, -73]], '#a9b3b4', 2);
+      line(ctx, [[168, -118], [118, -73]], '#a9b3b4', 2);
+      for (const x of [-60, 60]) {
+        rect(ctx, x - 12, -108, 24, 20, '#2f3133');
+        rect(ctx, x - 9, -111, 21, 18, '#8d8672');
+        rect(ctx, x - 5, -107, 13, 10, '#25221f');
+      }
+      rect(ctx, -20, -23, 40, 9, '#8a7a5e');
+    },
+  },
+  'ruined-tower': {
+    label: 'Ruined tower', category: 'Ruins', width: 150, height: 150, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 0, 0, 70, '#45443a');
+      circle(ctx, 0, 0, 50, '#514f43');
+      // What is left of the wall: most of the ring, broken to the south-east.
+      for (const [from, to, color, width] of [
+        [2.2, 6.4, '#373b33', 26], [2.25, 6.35, '#8f8672', 21], [2.3, 5.0, '#a39a84', 9],
+        [0.9, 1.5, '#373b33', 26], [0.95, 1.45, '#7f7766', 21],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 60, from, to);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      ctx.lineWidth = 2;
+      for (const angle of [2.7, 3.3, 3.9, 4.5, 5.1, 5.7]) {
+        line(ctx, [[50 * Math.cos(angle), 50 * Math.sin(angle)], [70 * Math.cos(angle), 70 * Math.sin(angle)]],
+          '#5d584b', 1.5);
+      }
+      rubble(ctx, [[36, 30, 13], [52, 44, 10], [22, 46, 9], [58, 16, 8], [8, 20, 11], [-18, 8, 8], [30, 62, 7]],
+        '#9a917b');
+      line(ctx, [[-34, -22], [-6, -30], [10, -12]], '#3f3d34', 2);
+    },
+  },
+  'ruined-wall': {
+    label: 'Ruined wall', category: 'Ruins', width: 236, height: 52,
+    draw(ctx) {
+      polygon(ctx, [[-116, -8], [-52, -11], [-44, 3], [-58, 12], [-114, 11]], '#8f8672', '#373b33');
+      polygon(ctx, [[-114, -6], [-54, -9], [-52, -2], [-113, 1]], '#aaa18a');
+      polygon(ctx, [[-14, -12], [48, -10], [52, 10], [-4, 13], [-20, 4]], '#857c69', '#373b33');
+      polygon(ctx, [[-12, -10], [46, -8], [47, -1], [-14, -2]], '#a39a84');
+      polygon(ctx, [[82, -9], [116, -11], [116, 10], [78, 12], [72, 2]], '#8f8672', '#373b33');
+      polygon(ctx, [[84, -7], [114, -9], [114, -2], [82, 0]], '#aaa18a');
+      for (const x of [-92, -72, 8, 28, 98]) line(ctx, [[x, -9], [x + 1, 10]], '#5d584b', 1.5);
+      rubble(ctx, [[-42, 6, 10], [-32, -14, 8], [-26, 12, 7], [56, -16, 9], [60, 8, 11], [70, -8, 6], [-48, -20, 6]],
+        '#9a917b');
+    },
+  },
+  'ruined-temple': {
+    label: 'Ruined temple', category: 'Ruins', width: 316, height: 206,
+    draw(ctx) {
+      polygon(ctx, [[-158, -98], [150, -103], [158, 96], [-152, 103]], '#4a493f');
+      polygon(ctx, [[-140, -80], [134, -84], [140, 78], [-136, 84]], '#6a675a', '#3c3d35');
+      for (let x = -100; x < 130; x += 46) line(ctx, [[x, -80], [x + 3, 80]], '#57554a', 1);
+      for (let y = -40; y < 80; y += 40) line(ctx, [[-138, y], [138, y - 3]], '#57554a', 1);
+      line(ctx, [[-20, -82], [-34, -30], [-8, 4], [-26, 50], [-10, 82]], '#3a3a32', 2);
+      line(ctx, [[-8, 4], [40, 18], [70, 60]], '#3a3a32', 1.5);
+      // Two rows of columns: some stand, some are stumps, some lie on the floor.
+      for (const [x, y, radius] of [[-112, -58, 13], [-56, -60, 13], [56, -61, 13], [112, -62, 9], [-110, 60, 13],
+        [0, 58, 9], [58, 57, 13]] as const) {
+        circle(ctx, x + 3, y + 4, radius + 2, '#22241fa0');
+        circle(ctx, x, y, radius + 2, '#3c3d35');
+        circle(ctx, x, y, radius, '#b3ab95');
+        circle(ctx, x - 2, y - 2, radius * 0.55, '#cdc5ae');
+      }
+      ctx.save();
+      ctx.translate(-2, -52);
+      ctx.rotate(0.5);
+      polygon(ctx, [[-34, -11], [34, -11], [34, 11], [-34, 11]], '#a39b86', '#3c3d35');
+      for (const x of [-20, -6, 8, 22]) line(ctx, [[x, -10], [x, 10]], '#7b7565', 1.5);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(-56, 56);
+      ctx.rotate(-0.25);
+      polygon(ctx, [[-24, -10], [24, -10], [24, 10], [-24, 10]], '#9a927e', '#3c3d35');
+      ctx.restore();
+      // The altar and the steps of the entrance.
+      polygon(ctx, [[96, -22], [128, -23], [129, 20], [97, 21]], '#8a8371', '#3c3d35');
+      rect(ctx, 102, -16, 20, 30, '#a59d88');
+      polygon(ctx, [[-158, -30], [-140, -30], [-138, 32], [-156, 33]], '#7c7767', '#3c3d35');
+      rubble(ctx, [[112, 50, 12], [128, 66, 8], [20, -20, 9], [-90, 10, 8], [84, 70, 9], [-128, -4, 7]], '#a39b86');
+    },
+  },
+  'ruined-keep': {
+    label: 'Ruined keep', category: 'Ruins', width: 256, height: 246,
+    draw(ctx) {
+      polygon(ctx, [[-124, -118], [122, -121], [128, 118], [-120, 123]], '#47463c');
+      polygon(ctx, [[-98, -92], [96, -94], [100, 92], [-94, 96]], '#55534a');
+      const wall = '#8b8370';
+      const top = '#a69e88';
+      // North and west walls stand; the east one is breached and the south-east corner has fallen.
+      polygon(ctx, [[-124, -118], [122, -121], [122, -94], [-98, -92], [-96, 70], [-122, 76]], wall, '#373b33');
+      polygon(ctx, [[-118, -112], [116, -115], [116, -106], [-110, -104], [-109, 68], [-117, 70]], top);
+      polygon(ctx, [[96, -94], [122, -94], [124, -30], [112, -22], [98, -34]], wall, '#373b33');
+      polygon(ctx, [[102, -92], [116, -92], [117, -36], [103, -40]], top);
+      polygon(ctx, [[100, 24], [114, 14], [126, 22], [126, 62], [110, 70], [100, 58]], wall, '#373b33');
+      polygon(ctx, [[-120, 98], [-94, 96], [-30, 95], [-24, 108], [-36, 122], [-120, 123]], wall, '#373b33');
+      polygon(ctx, [[-114, 104], [-34, 102], [-34, 110], [-114, 114]], top);
+      polygon(ctx, [[10, 96], [44, 94], [52, 108], [40, 120], [8, 121]], wall, '#373b33');
+      // Inner partition and the stump of the stairs.
+      polygon(ctx, [[-98, -8], [-30, -10], [-26, 2], [-98, 6]], '#7a7362', '#373b33');
+      polygon(ctx, [[30, -92], [44, -92], [46, -40], [34, -34]], '#7a7362', '#373b33');
+      for (let i = 0; i < 4; i++) rect(ctx, 52 + i * 10, -86, 8, 26 - i * 5, i % 2 ? '#8f8774' : '#a09883');
+      for (const x of [-80, -40, 0, 40, 80]) line(ctx, [[x, -119], [x + 1, -95]], '#5d584b', 1.5);
+      for (const y of [-60, -20, 30]) line(ctx, [[-122, y], [-98, y - 1]], '#5d584b', 1.5);
+      rubble(ctx, [[70, 78, 15], [92, 96, 12], [56, 104, 10], [104, -8, 10], [90, 6, 8], [-10, 106, 9], [60, 40, 9],
+        [-60, 40, 8], [20, 20, 7], [78, 60, 8]], '#9a917b');
+    },
+  },
+  'burnt-cottage': {
+    label: 'Burnt cottage', category: 'Ruins', width: 166, height: 146,
+    draw(ctx) {
+      polygon(ctx, [[-80, -70], [78, -72], [82, 70], [-78, 72]], '#2c2b26');
+      polygon(ctx, [[-64, -54], [62, -56], [66, 54], [-62, 56]], '#3a3832');
+      circle(ctx, -10, 6, 30, '#24231f');
+      circle(ctx, 22, -14, 20, '#24231f');
+      // Stone footing of the walls, and the chimney that still stands.
+      polygon(ctx, [[-80, -70], [78, -72], [78, -58], [-66, -56], [-64, 20], [-78, 24]], '#77705f', '#2e2f29');
+      polygon(ctx, [[64, -58], [78, -58], [80, 10], [66, 4]], '#6c6656', '#2e2f29');
+      polygon(ctx, [[-78, 58], [-20, 57], [-16, 70], [-78, 72]], '#77705f', '#2e2f29');
+      polygon(ctx, [[50, 44], [80, 40], [82, 70], [46, 71]], '#857d6a', '#2e2f29');
+      rect(ctx, 56, 48, 16, 14, '#1b1a17');
+      // Charred beams of the fallen roof.
+      for (const [from, to] of [[[-58, -44], [40, 30]], [[-50, 40], [30, -46]], [[-20, -50], [-8, 48]],
+        [[10, -40], [58, -8]], [[-56, 4], [20, 44]]] as const) {
+        line(ctx, [from, to], '#15130f', 9);
+        line(ctx, [from, to], '#3b2d22', 5);
+        line(ctx, [[from[0] + 2, from[1] - 1], [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 - 1]], '#5a4332', 1.5);
+      }
+      rubble(ctx, [[-36, 60, 8], [28, 54, 7], [70, 18, 8], [-72, 34, 7]], '#8a826f');
+    },
+  },
+  'ruined-arch': {
+    label: 'Ruined arch', category: 'Ruins', width: 176, height: 76,
+    draw(ctx) {
+      rect(ctx, -76, -12, 160, 30, '#151a1470');
+      // Two pillars, the stretch of lintel that holds and the blocks that fell in front.
+      polygon(ctx, [[-86, -20], [-48, -22], [-46, 18], [-84, 20]], '#857c69', '#373b33');
+      polygon(ctx, [[-80, -15], [-53, -16], [-52, 12], [-79, 13]], '#a9a089');
+      polygon(ctx, [[48, -22], [86, -20], [84, 20], [46, 18]], '#857c69', '#373b33');
+      polygon(ctx, [[53, -16], [80, -15], [79, 13], [52, 12]], '#a9a089');
+      polygon(ctx, [[-48, -14], [2, -16], [10, -4], [0, 10], [-46, 10]], '#948b76', '#373b33');
+      polygon(ctx, [[-46, -10], [0, -12], [2, -6], [-46, -3]], '#b3aa92');
+      for (const x of [-34, -20, -6]) line(ctx, [[x, -13], [x + 1, 9]], '#5d584b', 1.5);
+      polygon(ctx, [[14, 14], [36, 8], [44, 24], [24, 34]], '#948b76', '#373b33');
+      polygon(ctx, [[22, -12], [40, -18], [46, -4], [30, 2]], '#8a826f', '#373b33');
+      rubble(ctx, [[-10, 22, 10], [4, 30, 7], [50, 26, 8], [-30, 24, 6], [12, -30, 7]], '#9a917b');
     },
   },
   boulder: {

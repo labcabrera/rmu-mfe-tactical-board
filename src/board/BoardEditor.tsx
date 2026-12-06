@@ -55,7 +55,7 @@ export function BoardEditor({ placing, selectedScenery, selectedCharacter, onCho
           {t('board-palette-help')}
         </Typography>
         <Box role="group" aria-label={t('board-scenery-categories')} sx={{
-          display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 0.5, mb: 1.25,
+          display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 0.5, mb: 1.25,
         }}>
           {sceneryCategories.map((entry) => (
             <Button key={entry} size="small" variant={category === entry ? 'contained' : 'outlined'}
