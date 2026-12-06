@@ -1,17 +1,36 @@
-import { Box, Button, ButtonGroup } from '@mui/material';
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
-import {
-  boardPointAt, boundCamera, initialCamera, panCamera, wheelCamera, zoomCamera, zoomLimits,
-  type Camera, type Viewport,
-} from './boardCamera';
+import { Box, Button, ButtonGroup } from '@mui/material';
 import { useBoardText } from '../i18n';
+import {
+  boardPointAt,
+  boundCamera,
+  initialCamera,
+  panCamera,
+  wheelCamera,
+  zoomCamera,
+  zoomLimits,
+  type Camera,
+  type Viewport,
+} from './boardCamera';
 import { drawTerrain, pixelsPerFoot } from './boardDrawing';
 import {
-  clampToBoard, distanceBetween, isOnBoard, movementDrop, reachableDestination, type BoardDimensions, type Point,
-} from './geometry';
-import {
-  drawScenery, hitsScenery, isSceneryKind, sceneryDragType, type BoardSelection, type Scenery, type SceneryKind,
+  drawScenery,
+  hitsScenery,
+  isSceneryKind,
+  sceneryDragType,
+  type BoardSelection,
+  type Scenery,
+  type SceneryKind,
 } from './boardScenery';
+import {
+  clampToBoard,
+  distanceBetween,
+  isOnBoard,
+  movementDrop,
+  reachableDestination,
+  type BoardDimensions,
+  type Point,
+} from './geometry';
 
 /** A token on the board: an actor of the game at a position, in feet. */
 /** `turn`: the actor is the next to declare in the phase, and its token gets a ring. */
@@ -28,8 +47,8 @@ export type BoardToken = {
   down?: boolean;
   /** Target of an open attack of the selected token: a ring in the color of the attacks. */
   targeted?: boolean;
-  /** Mark over the token: whether its actor can act, is acting or is done in the phase (workspace spec 109). */
-  action?: 'available' | 'acting' | 'done';
+  /** Mark over the token: its actor has declared nothing in the round, has actions under way or has resolved them all. */
+  action?: 'none' | 'acting' | 'done';
   /** Where its actor faces, in degrees clockwise from the positive x axis: an arrow on the edge of the token. */
   facing?: number;
   /** Health bar over the token: how full it is (0 to 1) and its color. */
@@ -105,7 +124,7 @@ const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
 const turnColor = '#f0a83a';
-const actionColors = { available: '#3fb950', acting: turnColor, done: '#4c9aff' };
+const actionColors = { none: '#4c9aff', acting: turnColor, done: '#8b9198' };
 const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
 const healthBarOffset = 18;
 const flankColor = '#e3b341';
@@ -201,8 +220,17 @@ function drawToken(
   ctx.fillRect(-tokenRadius, -tokenRadius, tokenRadius * 2, tokenRadius * 2);
   if (image?.complete && image.naturalWidth > 0) {
     const side = Math.min(image.naturalWidth, image.naturalHeight);
-    ctx.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2,
-      side, side, -tokenRadius, -tokenRadius, tokenRadius * 2, tokenRadius * 2);
+    ctx.drawImage(
+      image,
+      (image.naturalWidth - side) / 2,
+      (image.naturalHeight - side) / 2,
+      side,
+      side,
+      -tokenRadius,
+      -tokenRadius,
+      tokenRadius * 2,
+      tokenRadius * 2
+    );
   } else {
     ctx.fillStyle = '#f2ead8';
     ctx.font = 'bold 15px system-ui';
@@ -317,8 +345,20 @@ function drawToken(
 }
 
 export function GameBoard({
-  board, tokens, scenery, paths, ranges, editor, selectedId, destination, movementRange, pickingDestination = false, onSelect,
-  onDestination, moves, onMoveDrop,
+  board,
+  tokens,
+  scenery,
+  paths,
+  ranges,
+  editor,
+  selectedId,
+  destination,
+  movementRange,
+  pickingDestination = false,
+  onSelect,
+  onDestination,
+  moves,
+  onMoveDrop,
 }: Props) {
   const t = useBoardText();
   const mapWidth = board.width * pixelsPerFoot;
@@ -333,7 +373,9 @@ export function GameBoard({
   const [startingPositions] = useState(() => tokens.map(({ position }) => position));
   const selected = tokens.find(({ id }) => id === selectedId);
   const selectedSceneryId = editor?.selection?.type === 'scenery' ? editor.selection.id : undefined;
-  const imageKey = tokens.map(({ imageUrl, imageFallbackUrl }) => `${imageUrl ?? ''}>${imageFallbackUrl ?? ''}`).join('|');
+  const imageKey = tokens
+    .map(({ imageUrl, imageFallbackUrl }) => `${imageUrl ?? ''}>${imageFallbackUrl ?? ''}`)
+    .join('|');
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -343,7 +385,9 @@ export function GameBoard({
       const viewport = { width, height };
       setView((current) => ({
         viewport,
-        camera: current ? boundCamera(current.camera, viewport, board) : initialCamera(startingPositions, viewport, board),
+        camera: current
+          ? boundCamera(current.camera, viewport, board)
+          : initialCamera(startingPositions, viewport, board),
         pixelRatio: window.devicePixelRatio || 1,
       }));
     });
@@ -388,8 +432,12 @@ export function GameBoard({
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(
-      scale * ratioX, 0, 0, scale * ratioY,
-      -topLeft.x * camera.scale * ratioX, -topLeft.y * camera.scale * ratioY,
+      scale * ratioX,
+      0,
+      0,
+      scale * ratioY,
+      -topLeft.x * camera.scale * ratioX,
+      -topLeft.y * camera.scale * ratioY
     );
     drawTerrain(ctx, topLeft, bottomRight, board);
 
@@ -517,7 +565,8 @@ export function GameBoard({
           const step = Math.PI / 18;
           const turns = Array.from({ length: 36 }, (_, turn) => (turn % 2 === 0 ? 1 : -1) * Math.ceil(turn / 2) * step);
           const inArc = (candidate: number) =>
-            front === undefined || Math.abs(Math.atan2(Math.sin(candidate - front), Math.cos(candidate - front))) <= 1.4;
+            front === undefined ||
+            Math.abs(Math.atan2(Math.sin(candidate - front), Math.cos(candidate - front))) <= 1.4;
           const visible = turns.map((turn) => angle + turn).find((candidate) => inArc(candidate) && inSight(candidate));
           if (visible === undefined) return;
           angle = visible;
@@ -636,10 +685,36 @@ export function GameBoard({
     const shown = (token: Token) =>
       moveDrag && !editor && token.id === moveDrag.tokenId ? { ...token, position: moveDrag.position } : token;
     for (const token of tokens) {
-      if (token !== selected) drawToken(ctx, shown(token), token.imageUrl ? images.get(token.imageUrl) : undefined, false, board, scale);
+      if (token !== selected)
+        drawToken(ctx, shown(token), token.imageUrl ? images.get(token.imageUrl) : undefined, false, board, scale);
     }
-    if (selected) drawToken(ctx, shown(selected), selected.imageUrl ? images.get(selected.imageUrl) : undefined, true, board, scale);
-  }, [moves, moveDrag, editor, view, tokens, scenery, paths, ranges, selected, selectedSceneryId, destination, movementRange, images, board, mapWidth, mapHeight]);
+    if (selected)
+      drawToken(
+        ctx,
+        shown(selected),
+        selected.imageUrl ? images.get(selected.imageUrl) : undefined,
+        true,
+        board,
+        scale
+      );
+  }, [
+    moves,
+    moveDrag,
+    editor,
+    view,
+    tokens,
+    scenery,
+    paths,
+    ranges,
+    selected,
+    selectedSceneryId,
+    destination,
+    movementRange,
+    images,
+    board,
+    mapWidth,
+    mapHeight,
+  ]);
 
   function pointFromClient(client: Point, canvas: HTMLCanvasElement, current: BoardView, requireInside = false) {
     const rect = canvas.getBoundingClientRect();
@@ -656,7 +731,10 @@ export function GameBoard({
   function entityAt(point: Point) {
     const token = tokenAt(point);
     if (token) return { selection: { type: 'character', id: token.id } as const, position: token.position };
-    const item = scenery.slice().reverse().find((entry) => hitsScenery(entry, point));
+    const item = scenery
+      .slice()
+      .reverse()
+      .find((entry) => hitsScenery(entry, point));
     if (item) return { selection: { type: 'scenery', id: item.id } as const, position: item.position };
   }
 
@@ -666,19 +744,26 @@ export function GameBoard({
     const point = pointFromClient(last, event.currentTarget, view, true);
     const placingAny = editor?.placing || editor?.placingToken;
     const hit = editor && !placingAny && point && isOnBoard(point, board) ? entityAt(point) : undefined;
-    const target = hit && point ? {
-      selection: hit.selection,
-      offset: { x: hit.position.x - point.x, y: hit.position.y - point.y },
-    } : undefined;
+    const target =
+      hit && point
+        ? {
+            selection: hit.selection,
+            offset: { x: hit.position.x - point.x, y: hit.position.y - point.y },
+          }
+        : undefined;
     // Outside the editor, the token of a resolved movement is taken to where the movement ends.
-    const movable = !editor && !pickingDestination && !moveDrag && point && isOnBoard(point, board) ? tokenAt(point) : undefined;
+    const movable =
+      !editor && !pickingDestination && !moveDrag && point && isOnBoard(point, board) ? tokenAt(point) : undefined;
     const pending = movable && moves?.find((each) => each.draggable && each.tokenId === movable.id);
-    const move = movable && pending ? {
-      tokenId: movable.id,
-      origin: movable.position,
-      distance: pending.distance,
-      offset: { x: movable.position.x - point!.x, y: movable.position.y - point!.y },
-    } : undefined;
+    const move =
+      movable && pending
+        ? {
+            tokenId: movable.id,
+            origin: movable.position,
+            distance: pending.distance,
+            offset: { x: movable.position.x - point!.x, y: movable.position.y - point!.y },
+          }
+        : undefined;
     event.currentTarget.setPointerCapture(event.pointerId);
     gesture.current = { id: event.pointerId, last, dragging: false, target, move };
   }
@@ -713,17 +798,27 @@ export function GameBoard({
     if (current.target) {
       if (!editor || !view) return;
       const point = pointFromClient(client, event.currentTarget, view);
-      if (point) editor.onMove(current.target.selection, clampToBoard({
-        x: point.x + current.target.offset.x,
-        y: point.y + current.target.offset.y,
-      }, board));
+      if (point)
+        editor.onMove(
+          current.target.selection,
+          clampToBoard(
+            {
+              x: point.x + current.target.offset.x,
+              y: point.y + current.target.offset.y,
+            },
+            board
+          )
+        );
       return;
     }
 
-    setView((previous) => previous && {
-      ...previous,
-      camera: panCamera(previous.camera, previous.viewport, board, delta),
-    });
+    setView(
+      (previous) =>
+        previous && {
+          ...previous,
+          camera: panCamera(previous.camera, previous.viewport, board, delta),
+        }
+    );
   }
 
   function clearPointer(event: PointerEvent<HTMLCanvasElement>) {
@@ -796,22 +891,31 @@ export function GameBoard({
       return;
     }
     const offsets: Record<string, Point> = {
-      ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
-      ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 },
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
     };
     const offset = offsets[event.key];
     if (!offset) return;
     if (editor) {
       if (!editor.selection) return;
-      const position = editor.selection.type === 'character'
-        ? selected?.position
-        : scenery.find(({ id }) => id === editor.selection?.id)?.position;
+      const position =
+        editor.selection.type === 'character'
+          ? selected?.position
+          : scenery.find(({ id }) => id === editor.selection?.id)?.position;
       if (!position) return;
       event.preventDefault();
-      editor.onMove(editor.selection, clampToBoard({
-        x: position.x + offset.x,
-        y: position.y + offset.y,
-      }, board));
+      editor.onMove(
+        editor.selection,
+        clampToBoard(
+          {
+            x: position.x + offset.x,
+            y: position.y + offset.y,
+          },
+          board
+        )
+      );
       return;
     }
     if (!pickingDestination || !selected) return;
@@ -832,20 +936,26 @@ export function GameBoard({
       const pointer = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
       // Lines (a wheel in Firefox) and pages count as pixels.
       const delta = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? bounds.height : 1);
-      setView((current) => current && {
-        ...current,
-        camera: wheelCamera(current.camera, current.viewport, boardRef.current, delta, pointer),
-      });
+      setView(
+        (current) =>
+          current && {
+            ...current,
+            camera: wheelCamera(current.camera, current.viewport, boardRef.current, delta, pointer),
+          }
+      );
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
   }, []);
 
   function changeZoom(direction: 1 | -1) {
-    setView((current) => current && {
-      ...current,
-      camera: zoomCamera(current.camera, current.viewport, board, direction),
-    });
+    setView(
+      (current) =>
+        current && {
+          ...current,
+          camera: zoomCamera(current.camera, current.viewport, board, direction),
+        }
+    );
   }
 
   const limits = view && zoomLimits(view.viewport, board);
@@ -868,8 +978,17 @@ export function GameBoard({
         onDrop={dropScenery}
         onKeyDown={handleKey}
         sx={{
-          position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none',
-          cursor: dragging ? 'grabbing' : pickingDestination || editor?.placing || editor?.placingToken ? 'crosshair' : 'grab',
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          display: 'block',
+          touchAction: 'none',
+          cursor: dragging
+            ? 'grabbing'
+            : pickingDestination || editor?.placing || editor?.placingToken
+              ? 'crosshair'
+              : 'grab',
           '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: '-2px' },
         }}
       />
@@ -879,10 +998,22 @@ export function GameBoard({
         aria-label={t('board-zoom')}
         sx={{ position: 'absolute', right: 12, bottom: 12, bgcolor: 'background.paper', boxShadow: 3 }}
       >
-        <Button aria-label={t('board-zoom-in')} disabled={!view || !limits || view.camera.scale >= limits.max}
-          onClick={() => changeZoom(1)} sx={{ minWidth: 44, minHeight: 44, fontSize: '1.25rem', lineHeight: 1 }}>{'+'}</Button>
-        <Button aria-label={t('board-zoom-out')} disabled={!view || !limits || view.camera.scale <= limits.min}
-          onClick={() => changeZoom(-1)} sx={{ minWidth: 44, minHeight: 44, fontSize: '1.25rem', lineHeight: 1 }}>{'−'}</Button>
+        <Button
+          aria-label={t('board-zoom-in')}
+          disabled={!view || !limits || view.camera.scale >= limits.max}
+          onClick={() => changeZoom(1)}
+          sx={{ minWidth: 44, minHeight: 44, fontSize: '1.25rem', lineHeight: 1 }}
+        >
+          {'+'}
+        </Button>
+        <Button
+          aria-label={t('board-zoom-out')}
+          disabled={!view || !limits || view.camera.scale <= limits.min}
+          onClick={() => changeZoom(-1)}
+          sx={{ minWidth: 44, minHeight: 44, fontSize: '1.25rem', lineHeight: 1 }}
+        >
+          {'−'}
+        </Button>
       </ButtonGroup>
     </Box>
   );
