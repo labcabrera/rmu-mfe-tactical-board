@@ -22,6 +22,28 @@ describe('scenery catalog', () => {
     expect(hitsScenery(item('manor'), at(0, 60))).toBe(false);
   });
 
+  it('makes the dungeon walls as long as whole squares of five feet, so they line up', () => {
+    for (const kind of [
+      'dungeon-wall',
+      'dungeon-wall-door',
+      'dungeon-wall-arch',
+      'dungeon-wall-bars',
+      'bearing-wall',
+    ] as const) {
+      expect(feet(sceneryCatalog[kind].width)).toBeCloseTo(10);
+    }
+    expect(feet(sceneryCatalog['dungeon-wall-long'].width)).toBeCloseTo(20);
+    expect(feet(sceneryCatalog['dungeon-floor'].width)).toBeCloseTo(20);
+    expect(feet(sceneryCatalog.pillar.width)).toBeCloseTo(5);
+  });
+
+  it('selects a wall corner or crossing by its walls, not by the ground between them', () => {
+    expect(hitsScenery(item('dungeon-corner'), at(-22, 10))).toBe(true);
+    expect(hitsScenery(item('dungeon-corner'), at(10, 10))).toBe(false);
+    expect(hitsScenery(item('dungeon-cross-wall'), at(0, 30))).toBe(true);
+    expect(hitsScenery(item('dungeon-cross-wall'), at(25, 25))).toBe(false);
+  });
+
   it('selects a round model inside its circle only', () => {
     expect(hitsScenery(item('tower'), at(0, 60))).toBe(true);
     expect(hitsScenery(item('tower'), at(62, 62))).toBe(false);

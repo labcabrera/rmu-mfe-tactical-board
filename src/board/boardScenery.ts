@@ -50,6 +50,8 @@ export function drawScenery(ctx: CanvasRenderingContext2D, item: Scenery, select
 }
 
 export function drawSceneryShape(ctx: CanvasRenderingContext2D, kind: SceneryKind) {
+  ctx.save();
   ctx.lineWidth = 2;
   sceneryCatalog[kind].draw(ctx);
+  ctx.restore();
 }

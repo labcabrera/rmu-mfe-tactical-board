@@ -1,4 +1,4 @@
-export const sceneryCategories = ['Buildings', 'Ruins', 'Furniture', 'Nature', 'Props'] as const;
+export const sceneryCategories = ['Buildings', 'Ruins', 'Dungeon', 'Furniture', 'Nature', 'Props'] as const;
 
 export type SceneryCategory = (typeof sceneryCategories)[number];
 
@@ -74,6 +74,72 @@ function rubble(ctx: Canvas, stones: readonly (readonly [x: number, y: number, s
 
 const inRect = ([x, y]: Vertex, left: number, top: number, right: number, bottom: number) =>
   x >= left && x <= right && y >= top && y <= bottom;
+
+/** Five feet, the usual square of a map, in model units; the dungeon pieces are multiples of it so they line up. */
+const SQUARE = 38.1;
+/** Thickness of a dungeon wall: two feet. */
+const WALL = 15.24;
+
+const masonry = { fill: '#77756a', light: '#98958a', joint: '#4d4c44', edge: '#2b2c28' };
+
+/** A stretch of masonry wall in a rectangle, with the joints of its blocks across its short side. */
+function stoneWall(ctx: Canvas, x: number, y: number, width: number, height: number) {
+  const along = width >= height;
+  rect(ctx, x, y, width, height, masonry.fill);
+  if (along) rect(ctx, x, y, width, height * 0.3, masonry.light);
+  else rect(ctx, x, y, width * 0.3, height, masonry.light);
+  const length = along ? width : height;
+  const blocks = Math.max(1, Math.round(length / 19));
+  for (let i = 1; i < blocks; i++) {
+    const at = (length * i) / blocks;
+    if (along) line(ctx, [[x + at, y], [x + at, y + height]], masonry.joint, 1);
+    else line(ctx, [[x, y + at], [x + width, y + at]], masonry.joint, 1);
+  }
+  ctx.strokeStyle = masonry.edge;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, width, height);
+  ctx.lineWidth = 2;
+}
+
+const caveRock = { fill: '#3f3c34', light: '#5d594c', crack: '#2a2823', edge: '#1f1e1a' };
+
+/** A mass of living rock: its outline, a lighter face on the inside and a few cracks. */
+function rockMass(ctx: Canvas, outline: readonly [Vertex, ...Vertex[]], cracks: readonly (readonly Vertex[])[] = []) {
+  polygon(ctx, outline, caveRock.fill, caveRock.edge);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(...outline[0]);
+  for (const [x, y] of outline.slice(1)) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.clip();
+  ctx.beginPath();
+  ctx.moveTo(...outline[0]);
+  for (const [x, y] of outline.slice(1)) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.strokeStyle = caveRock.light;
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.restore();
+  ctx.lineWidth = 2;
+  for (const crack of cracks) line(ctx, crack, caveRock.crack, 1.2);
+}
+
+/** An arc of ragged rock around the origin, between two radii: the points of its two edges. */
+function raggedArc(inner: number, outer: number, from: number, to: number, steps: number): [Vertex, ...Vertex[]] {
+  const wobble = [0, 5, -4, 7, -6, 3, -3, 6, -5, 4, -2, 5];
+  const points: Vertex[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const angle = from + ((to - from) * i) / steps;
+    const radius = outer + wobble[i % wobble.length] * 0.6;
+    points.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
+  }
+  for (let i = steps; i >= 0; i--) {
+    const angle = from + ((to - from) * i) / steps;
+    const radius = inner + wobble[(i * 5 + 3) % wobble.length];
+    points.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
+  }
+  return points as [Vertex, ...Vertex[]];
+}
 
 export const sceneryCatalog = {
   building: {
@@ -530,6 +596,263 @@ export const sceneryCatalog = {
       polygon(ctx, [[14, 14], [36, 8], [44, 24], [24, 34]], '#948b76', '#373b33');
       polygon(ctx, [[22, -12], [40, -18], [46, -4], [30, 2]], '#8a826f', '#373b33');
       rubble(ctx, [[-10, 22, 10], [4, 30, 7], [50, 26, 8], [-30, 24, 6], [12, -30, 7]], '#9a917b');
+    },
+  },
+  // Dungeon pieces. Walls are two feet thick and as long as two or four squares of five feet, so they line up on the grid.
+  'dungeon-wall': {
+    label: 'Wall', category: 'Dungeon', width: 2 * SQUARE, height: WALL,
+    draw(ctx) {
+      stoneWall(ctx, -SQUARE, -WALL / 2, 2 * SQUARE, WALL);
+    },
+  },
+  'dungeon-wall-long': {
+    label: 'Long wall', category: 'Dungeon', width: 4 * SQUARE, height: WALL,
+    draw(ctx) {
+      stoneWall(ctx, -2 * SQUARE, -WALL / 2, 4 * SQUARE, WALL);
+    },
+  },
+  'dungeon-wall-door': {
+    label: 'Wall with a door', category: 'Dungeon', width: 2 * SQUARE, height: WALL + 4,
+    draw(ctx) {
+      stoneWall(ctx, -SQUARE, -WALL / 2, SQUARE - 15, WALL);
+      stoneWall(ctx, 15, -WALL / 2, SQUARE - 15, WALL);
+      // The threshold and the door, closed, with its iron bands.
+      rect(ctx, -15, -WALL / 2, 30, WALL, '#4a4840');
+      rect(ctx, -15, -4, 30, 8, '#33251a');
+      rect(ctx, -14, -3, 28, 6, '#8a6a45');
+      rect(ctx, -14, -3, 28, 2, '#a5825a');
+      for (const x of [-8, 6]) rect(ctx, x, -4, 2, 8, '#55585a');
+      circle(ctx, 11, 0, 1.6, '#c9a85a');
+    },
+  },
+  'dungeon-wall-open-door': {
+    label: 'Wall with an open door', category: 'Dungeon', width: 2 * SQUARE, height: WALL / 2 + 32,
+    draw(ctx) {
+      ctx.translate(0, -(32 - WALL / 2) / 2);
+      stoneWall(ctx, -SQUARE, -WALL / 2, SQUARE - 15, WALL);
+      stoneWall(ctx, 15, -WALL / 2, SQUARE - 15, WALL);
+      rect(ctx, -15, -WALL / 2, 30, WALL, '#4a4840');
+      // The door swung into the room, and the arc it sweeps.
+      ctx.beginPath();
+      ctx.arc(-15, 0, 30, 0, Math.PI / 2);
+      ctx.strokeStyle = '#8a887c';
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 2;
+      rect(ctx, -18, 0, 7, 31, '#33251a');
+      rect(ctx, -17, 1, 5, 29, '#8a6a45');
+      rect(ctx, -17, 1, 2, 29, '#a5825a');
+      for (const y of [7, 22]) rect(ctx, -18, y, 7, 2, '#55585a');
+    },
+  },
+  'dungeon-wall-arch': {
+    label: 'Wall with an opening', category: 'Dungeon', width: 2 * SQUARE, height: WALL + 6,
+    draw(ctx) {
+      stoneWall(ctx, -SQUARE, -WALL / 2, SQUARE - 17, WALL);
+      stoneWall(ctx, 17, -WALL / 2, SQUARE - 17, WALL);
+      rect(ctx, -17, -WALL / 2, 34, WALL, '#4a4840');
+      // The jambs stand out from the wall.
+      for (const x of [-22, 14]) {
+        rect(ctx, x, -WALL / 2 - 3, 8, WALL + 6, masonry.light);
+        ctx.strokeStyle = masonry.edge;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, -WALL / 2 - 3, 8, WALL + 6);
+        ctx.lineWidth = 2;
+      }
+    },
+  },
+  'dungeon-wall-bars': {
+    label: 'Wall with a grate', category: 'Dungeon', width: 2 * SQUARE, height: WALL,
+    draw(ctx) {
+      stoneWall(ctx, -SQUARE, -WALL / 2, SQUARE - 17, WALL);
+      stoneWall(ctx, 17, -WALL / 2, SQUARE - 17, WALL);
+      rect(ctx, -17, -WALL / 2, 34, WALL, '#3a3933');
+      rect(ctx, -17, -1.5, 34, 3, '#2b2c2d');
+      for (let x = -14; x <= 14; x += 5.6) {
+        circle(ctx, x, 0, 2.2, '#1f2021');
+        circle(ctx, x - 0.4, -0.4, 1.2, '#8e9396');
+      }
+    },
+  },
+  'dungeon-corner': {
+    label: 'Wall corner', category: 'Dungeon', width: SQUARE + WALL, height: SQUARE + WALL,
+    hit: ([x, y]) => y <= -(SQUARE + WALL) / 2 + WALL || x <= -(SQUARE + WALL) / 2 + WALL,
+    draw(ctx) {
+      const half = (SQUARE + WALL) / 2;
+      stoneWall(ctx, -half, -half + WALL, WALL, SQUARE);
+      stoneWall(ctx, -half + WALL, -half, SQUARE, WALL);
+      // The corner stone ties both walls.
+      rect(ctx, -half, -half, WALL, WALL, masonry.light);
+      ctx.strokeStyle = masonry.edge;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-half, -half, WALL, WALL);
+      ctx.lineWidth = 2;
+    },
+  },
+  'dungeon-t-wall': {
+    label: 'Wall junction', category: 'Dungeon', width: 2 * SQUARE, height: SQUARE + WALL,
+    hit: ([x, y]) => y <= -(SQUARE + WALL) / 2 + WALL || Math.abs(x) <= WALL / 2,
+    draw(ctx) {
+      const top = -(SQUARE + WALL) / 2;
+      stoneWall(ctx, -WALL / 2, top + WALL, WALL, SQUARE);
+      stoneWall(ctx, -SQUARE, top, 2 * SQUARE, WALL);
+    },
+  },
+  'dungeon-cross-wall': {
+    label: 'Wall crossing', category: 'Dungeon', width: 2 * SQUARE, height: 2 * SQUARE,
+    hit: ([x, y]) => Math.abs(x) <= WALL / 2 || Math.abs(y) <= WALL / 2,
+    draw(ctx) {
+      stoneWall(ctx, -WALL / 2, -SQUARE, WALL, 2 * SQUARE);
+      stoneWall(ctx, -SQUARE, -WALL / 2, 2 * SQUARE, WALL);
+      rect(ctx, -WALL / 2, -WALL / 2, WALL, WALL, masonry.light);
+    },
+  },
+  'bearing-wall': {
+    label: 'Load-bearing wall', category: 'Dungeon', width: 2 * SQUARE, height: SQUARE,
+    draw(ctx) {
+      // A thick wall, five feet deep: nothing gets through it. Hatched as the solid parts of a plan.
+      rect(ctx, -SQUARE, -SQUARE / 2, 2 * SQUARE, SQUARE, '#5b594f');
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-SQUARE, -SQUARE / 2, 2 * SQUARE, SQUARE);
+      ctx.clip();
+      for (let x = -3 * SQUARE; x < 2 * SQUARE; x += 9) line(ctx, [[x, SQUARE / 2], [x + SQUARE, -SQUARE / 2]], '#3f3e37', 1.5);
+      ctx.restore();
+      ctx.strokeStyle = masonry.light;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-SQUARE + 1.5, -SQUARE / 2 + 1.5, 2 * SQUARE - 3, SQUARE - 3);
+      ctx.strokeStyle = masonry.edge;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-SQUARE, -SQUARE / 2, 2 * SQUARE, SQUARE);
+      ctx.lineWidth = 2;
+    },
+  },
+  'solid-block': {
+    label: 'Solid block', category: 'Dungeon', width: 2 * SQUARE, height: 2 * SQUARE,
+    draw(ctx) {
+      // Ten feet of solid stone, to fill what is not room or corridor.
+      rect(ctx, -SQUARE, -SQUARE, 2 * SQUARE, 2 * SQUARE, '#4d4b43');
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-SQUARE, -SQUARE, 2 * SQUARE, 2 * SQUARE);
+      ctx.clip();
+      for (let x = -4 * SQUARE; x < 2 * SQUARE; x += 9) line(ctx, [[x, SQUARE], [x + 2 * SQUARE, -SQUARE]], '#36352f', 1.5);
+      ctx.restore();
+      ctx.strokeStyle = masonry.edge;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-SQUARE, -SQUARE, 2 * SQUARE, 2 * SQUARE);
+      ctx.lineWidth = 2;
+    },
+  },
+  pillar: {
+    label: 'Pillar', category: 'Dungeon', width: SQUARE, height: SQUARE,
+    draw(ctx) {
+      rect(ctx, -SQUARE / 2 + 3, -SQUARE / 2 + 3, SQUARE, SQUARE, '#12161380');
+      rect(ctx, -SQUARE / 2, -SQUARE / 2, SQUARE, SQUARE, masonry.edge);
+      rect(ctx, -SQUARE / 2 + 1.5, -SQUARE / 2 + 1.5, SQUARE - 3, SQUARE - 3, masonry.fill);
+      rect(ctx, -SQUARE / 2 + 6, -SQUARE / 2 + 6, SQUARE - 12, SQUARE - 12, masonry.light);
+      line(ctx, [[-SQUARE / 2 + 1.5, -SQUARE / 2 + 1.5], [-SQUARE / 2 + 6, -SQUARE / 2 + 6]], masonry.joint, 1);
+      line(ctx, [[SQUARE / 2 - 1.5, -SQUARE / 2 + 1.5], [SQUARE / 2 - 6, -SQUARE / 2 + 6]], masonry.joint, 1);
+      line(ctx, [[-SQUARE / 2 + 1.5, SQUARE / 2 - 1.5], [-SQUARE / 2 + 6, SQUARE / 2 - 6]], masonry.joint, 1);
+      line(ctx, [[SQUARE / 2 - 1.5, SQUARE / 2 - 1.5], [SQUARE / 2 - 6, SQUARE / 2 - 6]], masonry.joint, 1);
+    },
+  },
+  'round-pillar': {
+    label: 'Column', category: 'Dungeon', width: 30, height: 30, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 3, 3, 14, '#12161380');
+      circle(ctx, 0, 0, 15, masonry.edge);
+      circle(ctx, 0, 0, 13.5, masonry.fill);
+      circle(ctx, 0, 0, 9.5, masonry.light);
+      circle(ctx, -2, -2, 5, '#b3b0a3');
+    },
+  },
+  'dungeon-floor': {
+    label: 'Flagstone floor', category: 'Dungeon', width: 4 * SQUARE, height: 4 * SQUARE,
+    draw(ctx) {
+      // Twenty feet of flagstones, one slab to each square; put it under the walls.
+      rect(ctx, -2 * SQUARE, -2 * SQUARE, 4 * SQUARE, 4 * SQUARE, '#5f5d52');
+      const shades = ['#66645a', '#5a584e', '#62605a', '#6b695e'];
+      for (let row = 0; row < 4; row++) {
+        for (let column = 0; column < 4; column++) {
+          rect(ctx, -2 * SQUARE + column * SQUARE + 1, -2 * SQUARE + row * SQUARE + 1, SQUARE - 2, SQUARE - 2,
+            shades[(row * 3 + column * 5) % shades.length]);
+        }
+      }
+      line(ctx, [[-50, -76], [-40, -52], [-58, -40]], '#45443c', 1);
+      line(ctx, [[20, 30], [38, 44], [34, 70]], '#45443c', 1);
+    },
+  },
+  'dungeon-stairs': {
+    label: 'Stairs', category: 'Dungeon', width: 2 * SQUARE, height: 2 * SQUARE,
+    draw(ctx) {
+      rect(ctx, -SQUARE, -SQUARE, 2 * SQUARE, 2 * SQUARE, '#2e2d28');
+      // Steps going down towards the upper side, each one darker.
+      const steps = 7;
+      for (let i = 0; i < steps; i++) {
+        const y = SQUARE - ((i + 1) * 2 * SQUARE) / steps;
+        const shade = 116 - i * 12;
+        rect(ctx, -SQUARE + 3, y, 2 * SQUARE - 6, (2 * SQUARE) / steps - 1.5, `rgb(${shade}, ${shade - 2}, ${shade - 12})`);
+      }
+      for (const x of [-SQUARE, SQUARE - 3]) rect(ctx, x, -SQUARE, 3, 2 * SQUARE, masonry.light);
+      polygon(ctx, [[0, -22], [8, -8], [3, -8], [3, 18], [-3, 18], [-3, -8], [-8, -8]], '#d8cfbb');
+    },
+  },
+  'cave-wall': {
+    label: 'Cave wall', category: 'Dungeon', width: 166, height: 52,
+    draw(ctx) {
+      rockMass(ctx, [[-82, -8], [-66, -22], [-44, -17], [-26, -25], [-4, -18], [14, -24], [36, -15], [58, -22],
+        [82, -10], [78, 8], [60, 20], [38, 14], [18, 24], [-6, 17], [-28, 25], [-50, 16], [-70, 22], [-80, 10]],
+      [[[-52, -10], [-40, 2], [-46, 12]], [[8, -14], [16, 0], [6, 12]], [[50, -12], [44, 4]]]);
+    },
+  },
+  'cave-wall-bend': {
+    label: 'Cave wall bend', category: 'Dungeon', width: 150, height: 150,
+    hit: ([x, y]) => {
+      const radius = Math.hypot(x + 68, y + 68);
+      return radius >= 82 && radius <= 146;
+    },
+    draw(ctx) {
+      ctx.translate(-68, -68);
+      rockMass(ctx, raggedArc(92, 134, 0.04, Math.PI / 2 - 0.04, 11),
+        [[[112, 20], [124, 34], [116, 50]], [[70, 82], [86, 88], [84, 104]], [[24, 104], [38, 118]]]);
+    },
+  },
+  'cave-rock': {
+    label: 'Rock mass', category: 'Dungeon', width: 150, height: 118, hit: 'ellipse',
+    draw(ctx) {
+      rockMass(ctx, [[-72, -6], [-58, -34], [-34, -44], [-14, -56], [16, -50], [40, -54], [62, -32], [74, -6],
+        [66, 22], [46, 38], [28, 56], [-2, 50], [-28, 57], [-52, 40], [-70, 22]],
+      [[[-40, -24], [-22, -8], [-30, 14], [-12, 30]], [[-22, -8], [6, -16], [26, -4]], [[26, -4], [30, 22], [48, 26]],
+        [[6, -16], [12, -38]]]);
+    },
+  },
+  'cave-floor': {
+    label: 'Cave floor', category: 'Dungeon', width: 250, height: 196, hit: 'ellipse',
+    draw(ctx) {
+      // Bare earth and gravel with a ragged edge, to lay under a cavern.
+      polygon(ctx, [[-122, -10], [-108, -52], [-76, -70], [-52, -94], [-10, -86], [26, -96], [62, -78], [98, -70],
+        [112, -34], [124, 2], [106, 36], [96, 70], [58, 82], [26, 96], [-14, 86], [-50, 94], [-82, 70], [-110, 50]],
+      '#514a3c');
+      polygon(ctx, [[-104, -8], [-92, -44], [-64, -58], [-44, -78], [-8, -72], [24, -80], [54, -64], [84, -56],
+        [96, -28], [106, 2], [90, 30], [82, 58], [50, 68], [22, 80], [-12, 72], [-42, 78], [-70, 58], [-94, 42]],
+      '#5d5545');
+      for (const [x, y, r] of [[-60, -30, 3], [-20, 10, 2.5], [30, -40, 3], [60, 20, 2.5], [-40, 44, 3], [10, 50, 2],
+        [70, -20, 2], [-80, 10, 2], [0, -50, 2.5], [44, 46, 3], [-10, -16, 2]] as const) circle(ctx, x, y, r, '#7a715d');
+      line(ctx, [[-70, -6], [-40, 4], [-20, -10], [10, 2]], '#463f33', 1.2);
+      line(ctx, [[30, 14], [56, 4], [80, 12]], '#463f33', 1.2);
+    },
+  },
+  stalagmite: {
+    label: 'Stalagmite', category: 'Dungeon', width: 34, height: 34, hit: 'ellipse',
+    draw(ctx) {
+      circle(ctx, 3, 4, 14, '#12161380');
+      polygon(ctx, [[-16, 2], [-10, -12], [2, -17], [14, -9], [17, 4], [9, 15], [-6, 16]], caveRock.fill, caveRock.edge);
+      polygon(ctx, [[-10, 1], [-6, -8], [2, -11], [9, -5], [10, 3], [5, 9], [-4, 10]], caveRock.light);
+      polygon(ctx, [[-4, 0], [-1, -5], [3, -4], [5, 1], [2, 5], [-2, 4]], '#8a8573');
+      circle(ctx, 0, 0, 1.6, '#c2bca6');
     },
   },
   // Furniture, seen from above and close to its real size: a foot is 7.62 units.
