@@ -1,0 +1,20 @@
+site_name: RMU Tactical Board micro frontend
+site_description: Internal documentation of the rmu-mfe-tactical-board project.
+docs_dir: docs
+
+nav:
+  - Home: index.md
+  - Architecture:
+      - Architecture: architecture/architecture.md
+      - Configuration: architecture/configuration.md
+      - Integrations: architecture/integrations.md
+  - Functional:
+      - The tactical board: functional/tactical-board.md
+  - Security: architecture/security.md
+  - Observability: architecture/observability.md
+  - Quality and delivery:
+      - Testing: development/testing.md
+      - Deployment: deployment/deployment.md
+
+plugins:
+  - techdocs-core
