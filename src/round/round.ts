@@ -164,35 +164,6 @@ export function phaseDeclarations(
   return result;
 }
 
-const closedStatuses = ['completed', 'interrupted', 'expired', 'carried'];
-const isOpen = (action: RoundAction) => !closedStatuses.includes(action.status);
-
-/** Whether an actor may still move in a phase. */
-export type MovementMarker = 'available' | 'used';
-
-/**
- * The movement mark of each actor in a phase: `used` once it has declared a movement in it, normal or free (one
- * movement in a phase, workspace spec 109, decision 4), or carries one still open. No entry for whoever cannot act.
- */
-export function movementMarkers(
-  actors: RoundActor[],
-  actions: RoundAction[],
-  phase: number
-): Map<string, MovementMarker> {
-  const result = new Map<string, MovementMarker>();
-  for (const actor of actors) {
-    if (cannotActInPhase(actor, phase)) continue;
-    const moved = actions.some(
-      (action) =>
-        action.actorId === actor.actorId &&
-        action.actionType === 'movement' &&
-        (action.phaseStart === phase || (isOpen(action) && takesPhase(action, phase)))
-    );
-    result.set(actor.actorId, moved ? 'used' : 'available');
-  }
-  return result;
-}
-
 /** How full the health bar of a token is (0 to 1) and how bad that is. */
 export type Health = { ratio: number; level: 'good' | 'hurt' | 'critical' };
 

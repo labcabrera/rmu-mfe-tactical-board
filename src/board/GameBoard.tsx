@@ -48,7 +48,7 @@ export type BoardToken = {
   /** Target of an open attack of the selected token: a ring in the color of the attacks. */
   targeted?: boolean;
   /**
-   * Marks over the token, above its health bar: one icon per action of its actor in the round, each in the color of
+   * Marks to the right of the token: one icon per action of its actor in the round, each in the color of
    * its state, and how many more do not fit. Without icons its actor has declared nothing and `alert` is drawn. Too
    * small on screen, the row becomes one mark: the alert, or a dot in the `summary` color.
    */
@@ -64,8 +64,6 @@ export type BoardToken = {
   facing?: number;
   /** Health bar over the token: how full it is (0 to 1) and its color. */
   health?: { ratio: number; level: 'good' | 'hurt' | 'critical' };
-  /** Badge at the bottom right: whether its actor may still move in the phase. */
-  movement?: 'available' | 'used';
   /** Reach of its melee attacks, in feet: a shaded zone around the token. */
   engagement?: number;
 };
@@ -143,7 +141,6 @@ const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
 const healthBarOffset = 18;
 // The zone an actor threatens is a faint wash of its own color: its flanks a little stronger, its rear the strongest.
 const engagementAlpha = { front: 0.07, flank: 0.13, rear: 0.2 };
-const movementColors = { available: '#3fb950', used: '#8b9198' };
 const attackColor = '#e5484d';
 /** Slowest pace first: cool to warm. */
 const rangeColors = ['#8fb7c9', '#9ccf9a', '#d8d48a', '#e9bd73', '#e59a66', '#e07a6a'];
@@ -336,10 +333,9 @@ function drawToken(
     }
     if (token.actions) {
       const { icons: marks, more = 0, alert, summary } = token.actions;
-      // Above the health bar, or in its place without one.
-      const rowY = token.health ? -(tokenRadius + healthBarOffset + 12) : -(tokenRadius + 13);
+      // A row to the right of the token, clear of the arrowhead of its facing.
       ctx.save();
-      ctx.translate(0, rowY);
+      ctx.translate(tokenRadius + 21, 0);
       if (marks.length === 0) {
         if (alert) drawActionIcon(ctx, icons?.get(alert.icon), alert.color);
       } else if (scale < actionIconsScale) {
@@ -351,8 +347,6 @@ function drawToken(
         ctx.lineWidth = 2;
         ctx.stroke();
       } else {
-        const slots = marks.length + (more > 0 ? 1 : 0);
-        ctx.translate(-((slots - 1) * actionIconStep) / 2, 0);
         for (const mark of marks) {
           drawActionIcon(ctx, icons?.get(mark.icon), mark.color);
           ctx.translate(actionIconStep, 0);
@@ -371,30 +365,6 @@ function drawToken(
       }
       ctx.restore();
     }
-    if (token.movement) {
-      const offset = tokenRadius * 0.78;
-      ctx.save();
-      ctx.translate(offset, offset);
-      ctx.beginPath();
-      ctx.arc(0, 0, 8, 0, Math.PI * 2);
-      ctx.fillStyle = '#10151a';
-      ctx.fill();
-      ctx.strokeStyle = movementColors[token.movement];
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      // A double chevron: on the move.
-      ctx.lineWidth = 2;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      for (const x0 of [-3.5, 0.5]) {
-        ctx.moveTo(x0, -3.5);
-        ctx.lineTo(x0 + 3, 0);
-        ctx.lineTo(x0, 3.5);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
   }
 
   ctx.font = selected ? 'bold 14px system-ui' : '600 13px system-ui';
@@ -403,9 +373,8 @@ function drawToken(
   const label = token.name;
   const labelWidth = ctx.measureText(label).width + 16;
   const labelX = Math.min(Math.max(0, labelWidth / 2 - x), mapWidth - x - labelWidth / 2);
-  // Near the bottom edge the name goes over the token, above its health bar and its action icons when it has them.
-  const marked = scale >= 0.45 && !!token.actions && (token.actions.icons.length > 0 || !!token.actions.alert);
-  const labelY = y + 48 > mapHeight ? -36 - (token.health ? 16 : 0) - (marked ? 20 : 0) : 36;
+  // Near the bottom edge the name goes over the token, above the health bar when there is one.
+  const labelY = y + 48 > mapHeight ? (token.health ? -52 : -36) : 36;
   ctx.beginPath();
   ctx.roundRect(labelX - labelWidth / 2, labelY - 10, labelWidth, 20, 5);
   ctx.fillStyle = '#161c17ed';

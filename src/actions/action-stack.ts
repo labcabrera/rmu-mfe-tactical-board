@@ -153,9 +153,8 @@ const urgency = (state: BarActionState) =>
   state === 'optimal' ? 0 : state === 'failed' ? 2 : state === 'resolved' ? 3 : 1;
 
 /**
- * The action marks of each actor that can act in the phase. Free movements have no mark: there is one in every phase
- * and the movement badge of the token already tells them, so an actor with nothing else counts as having declared
- * nothing. With more actions than `limit`, the ones not over yet go first and the rest are counted.
+ * The action marks of each actor that can act in the phase. Free movements have no mark: there is one in every phase,
+ * so an actor with nothing else counts as having declared nothing. With more actions than `limit`, the ones not over yet go first and the rest are counted.
  */
 export function tokenActionMarks(
   actors: RoundActor[],

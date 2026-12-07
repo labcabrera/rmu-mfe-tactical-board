@@ -4,7 +4,6 @@ import { useAuth } from 'react-oidc-context';
 import AdjustIcon from '@mui/icons-material/Adjust';
 import BoltIcon from '@mui/icons-material/Bolt';
 import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
-import DoubleArrowIcon from '@mui/icons-material/DoubleArrow';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import GpsFixedIcon from '@mui/icons-material/GpsFixed';
 import PortraitIcon from '@mui/icons-material/Portrait';
@@ -68,7 +67,6 @@ import { declareMovement } from '../movement/tactical.api';
 import {
   health,
   isDown,
-  movementMarkers,
   phaseDeclarations,
   sortActors,
   type ActorProfile,
@@ -144,7 +142,6 @@ const pathsKey = 'rmu.tactical-board.paths';
 const attacksKey = 'rmu.tactical-board.attacks';
 const imagesKey = 'rmu.tactical-board.images';
 const actionMarkersKey = 'rmu.tactical-board.action-markers';
-const movementMarkersKey = 'rmu.tactical-board.movement-markers';
 const healthKey = 'rmu.tactical-board.health';
 const weaponRangesKey = 'rmu.tactical-board.weapon-ranges';
 
@@ -235,7 +232,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [showAttacks, setShowAttacks] = useState(() => readFlag(attacksKey, true));
   const [showImages, setShowImages] = useState(() => readFlag(imagesKey, false));
   const [showActionMarkers, setShowActionMarkers] = useState(() => readFlag(actionMarkersKey, true));
-  const [showMovementMarkers, setShowMovementMarkers] = useState(() => readFlag(movementMarkersKey, true));
   const [showHealth, setShowHealth] = useState(() => readFlag(healthKey, true));
   const [showWeaponRanges, setShowWeaponRanges] = useState(() => readFlag(weaponRangesKey, true));
   const boardRef = useRef(board);
@@ -401,7 +397,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     if (phaseNumber <= 0 || game.status !== 'in_progress' || !roundActions) return undefined;
     return {
       action: tokenActionMarks(roundActors, roundActions, phaseNumber),
-      movement: movementMarkers(roundActors, roundActions, phaseNumber),
     };
   }, [phaseNumber, game.status, roundActors, roundActions]);
   const actorsById = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor])), [game.actors]);
@@ -463,7 +458,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 health: !editing && showHealth ? healthByActor.get(actor.id) : undefined,
                 actions: !editing && showActionMarkers ? tokenActions.get(actor.id)?.actions : undefined,
                 tip: !editing && showActionMarkers ? tokenActions.get(actor.id)?.tip : undefined,
-                movement: !editing && showMovementMarkers ? markers?.movement.get(actor.id) : undefined,
                 turn: !editing && declarations?.get(actor.id) === 'turn',
                 down: downActors.has(actor.id),
                 targeted: !editing && targetedActors.has(actor.id),
@@ -483,12 +477,10 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       showEngagement,
       showImages,
       imagePaths,
-      markers,
       tokenActions,
       showHealth,
       healthByActor,
       showActionMarkers,
-      showMovementMarkers,
       downActors,
       targetedActors,
     ]
@@ -658,14 +650,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       showActionMarkers,
       actionMarkersKey,
       setShowActionMarkers
-    ),
-    viewOption(
-      'movement-markers',
-      'movement-markers',
-      <DoubleArrowIcon fontSize="small" />,
-      showMovementMarkers,
-      movementMarkersKey,
-      setShowMovementMarkers
     ),
     viewOption('health', 'health', <FavoriteIcon fontSize="small" />, showHealth, healthKey, setShowHealth),
   ];

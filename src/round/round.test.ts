@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   engagementRange,
   health,
-  movementMarkers,
   phaseDeclarations,
   sortActors,
   type RoundAction,
@@ -116,30 +115,6 @@ describe('sortActors', () => {
       ['c', 15],
     ]);
     expect(sortActors(actors, 'initiative', initiatives).map(({ id }) => id)).toEqual(['c', 'a', 'b']);
-  });
-});
-
-describe('movementMarkers', () => {
-  it('is used once a movement is declared in the phase, normal or free, and available in the next one', () => {
-    const actors = [actor('a', 10), actor('b', 8), actor('c', 6)];
-    const actions = [
-      { ...action('a', 1), status: 'completed' },
-      { ...action('b', 1), status: 'completed', freeAction: true },
-    ];
-    expect(Object.fromEntries(movementMarkers(actors, actions, 1))).toEqual({ a: 'used', b: 'used', c: 'available' });
-    expect(Object.fromEntries(movementMarkers(actors, actions, 2))).toEqual({
-      a: 'available',
-      b: 'available',
-      c: 'available',
-    });
-  });
-
-  it('is used while a movement of an earlier phase is still open', () => {
-    expect(movementMarkers([actor('a', 10)], [action('a', 1, 2)], 2).get('a')).toBe('used');
-  });
-
-  it('gives no mark to whoever cannot act', () => {
-    expect(movementMarkers([actor('a', 10, { effects: [{ status: 'dead' }] })], [], 1).size).toBe(0);
   });
 });
 
