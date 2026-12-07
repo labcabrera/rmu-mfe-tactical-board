@@ -1,0 +1,28 @@
+@startuml c4-context
+!include <C4/C4_Context>
+
+title rmu-mfe-tactical-board - System context
+
+Person(user, "Player or game master", "Follows a tactical game on the map, moves tokens and declares actions.")
+System(board, "rmu-mfe-tactical-board", "Micro frontend for the visual board of a tactical game of RMU Engine.")
+System_Ext(shell, "rmu-mfe-shell", "Host application: sign-in, layout and routes to the remotes.")
+System_Ext(tactical_mfe, "rmu-mfe-tactical", "Combat dashboard. Links to the board and exposes its combat screens.")
+System_Ext(assets, "rmu-mfe-assets", "Static images and translations.")
+System_Ext(board_api, "rmu-api-tactical-board", "Layout of the board of each tactical game.")
+System_Ext(tactical_api, "rmu-api-tactical", "Tactical games, rounds and actions.")
+System_Ext(strategic_api, "rmu-api-strategic", "Strategic games and characters.")
+System_Ext(npcs_api, "rmu-api-npcs", "Non-player characters.")
+System_Ext(keycloak, "Keycloak", "Identity provider of the rmu realm.")
+
+Rel(user, shell, "Opens RMU Engine in", "HTTPS")
+Rel(shell, board, "Loads and mounts under /tactical-board", "Module Federation")
+Rel(shell, keycloak, "Signs the user in", "OIDC")
+Rel(board, tactical_mfe, "Loads the combat screens from", "Module Federation")
+Rel(board, board_api, "Reads and saves the layout, listens to its changes", "REST and SSE/HTTPS")
+Rel(board, tactical_api, "Reads the round, declares and deletes actions, listens to its changes", "REST and SSE/HTTPS")
+Rel(board, strategic_api, "Reads characters and the members of the game", "REST/HTTPS")
+Rel(board, npcs_api, "Reads the NPCs of the game", "REST/HTTPS")
+Rel(board, assets, "Loads images and translations", "HTTPS")
+
+SHOW_LEGEND()
+@enduml
