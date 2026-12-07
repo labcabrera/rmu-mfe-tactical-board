@@ -1,7 +1,7 @@
 // The actions of the selected actor as the board stacks them (workspace spec 112): in which order, and what each
 // rectangle says. The rectangle is the one of the phase timeline of the combat dashboard of rmu-mfe-tactical; keep
 // these rules in step with its `action-view.ts`.
-import type { RoundAction } from '../round/round';
+import { cannotActInPhase, type RoundAction, type RoundActor } from '../round/round';
 import { barActionState, type BarActionState } from './action-bar';
 
 /**
@@ -19,6 +19,50 @@ export function actorActionStack(actions: RoundAction[], actorId: string): Round
         a.index - b.index
     )
     .map(({ action }) => action);
+}
+
+/** Where an action goes in the phase timeline: the phase columns it spans (1-based, both included) and its row. */
+export type TimelinePlacement = {
+  action: RoundAction;
+  start: number;
+  end: number;
+  row: number;
+  /** It goes on from the round before: it started earlier than the first column. */
+  carried: boolean;
+};
+
+/**
+ * The actions of an actor laid over the phase columns of the round, as the combat dashboard does (workspace spec 114;
+ * `assignRows` of `ActorActions` in rmu-mfe-tactical, keep both in step): each one spans from the phase it was declared
+ * in to the phase it ended in, an open one up to the phase in course. Actions that share a phase go in different
+ * rows: each takes the first row it fits in, the ones that start earlier first and, from the same phase, the longest
+ * first.
+ */
+export function timelinePlacement(
+  actions: RoundAction[],
+  phases: number,
+  currentPhase: number
+): { placement: TimelinePlacement[]; rows: number } {
+  const clamp = (phase: number) => Math.max(1, Math.min(phases, phase));
+  const items = actions.map((action, index) => {
+    const start = clamp(action.phaseStart);
+    return {
+      action,
+      index,
+      start,
+      end: Math.max(start, clamp(action.phaseEnd ?? currentPhase)),
+      carried: !!action.continuesActionId,
+    };
+  });
+  items.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start) || a.index - b.index);
+  const rowEnds: number[] = [];
+  const placement = items.map(({ action, start, end, carried }) => {
+    let row = rowEnds.findIndex((rowEnd) => start > rowEnd);
+    if (row < 0) row = rowEnds.length;
+    rowEnds[row] = end;
+    return { action, start, end, row, carried };
+  });
+  return { placement, rows: rowEnds.length };
 }
 
 const fumbled = (action: RoundAction) => !!action.attacks?.some((attack) => attack.results?.fumble);
@@ -87,4 +131,55 @@ export function stackActionResult(action: RoundAction): StackResult | null {
   if (maneuver?.percent !== undefined && maneuver.percent !== null)
     return { kind: 'percent', percent: action.maneuver?.progress ?? maneuver.percent };
   return null;
+}
+
+/** One action of an actor over its token: the icon of its type in the color of its state. */
+export type TokenActionMark = { actionId: string; actionType: string; state: BarActionState };
+
+/**
+ * What a token says of the actions of its actor in the round (workspace spec 114): one mark per action, the first
+ * declared first, and how many more do not fit. Without marks its actor has declared nothing.
+ */
+export type TokenActions = {
+  marks: TokenActionMark[];
+  more: number;
+  /** The state that asks for attention first, for a token too small on screen for its marks. */
+  urgent: BarActionState | null;
+};
+
+const closedStates: BarActionState[] = ['resolved', 'failed'];
+// Ready to resolve, then declared, then failed, then resolved.
+const urgency = (state: BarActionState) =>
+  state === 'optimal' ? 0 : state === 'failed' ? 2 : state === 'resolved' ? 3 : 1;
+
+/**
+ * The action marks of each actor that can act in the phase. Free movements have no mark: there is one in every phase
+ * and the movement badge of the token already tells them, so an actor with nothing else counts as having declared
+ * nothing. With more actions than `limit`, the ones not over yet go first and the rest are counted.
+ */
+export function tokenActionMarks(
+  actors: RoundActor[],
+  actions: RoundAction[],
+  phase: number,
+  limit = 4
+): Map<string, TokenActions> {
+  const result = new Map<string, TokenActions>();
+  for (const actor of actors) {
+    if (cannotActInPhase(actor, phase)) continue;
+    const all = actorActionStack(actions, actor.actorId)
+      .filter((action) => !(action.freeAction && action.actionType === 'movement'))
+      .map((action) => ({ actionId: action.id, actionType: action.actionType, state: stackActionState(action) }));
+    let marks = all;
+    if (all.length > limit) {
+      const open = all.filter((mark) => !closedStates.includes(mark.state));
+      const kept = new Set([...open, ...all.filter((mark) => closedStates.includes(mark.state))].slice(0, limit - 1));
+      marks = all.filter((mark) => kept.has(mark));
+    }
+    const urgent = all.reduce<BarActionState | null>(
+      (most, mark) => (most === null || urgency(mark.state) < urgency(most) ? mark.state : most),
+      null
+    );
+    result.set(actor.actorId, { marks, more: all.length - marks.length, urgent });
+  }
+  return result;
 }

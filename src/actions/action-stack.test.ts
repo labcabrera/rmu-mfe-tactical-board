@@ -6,6 +6,8 @@ import {
   stackActionPoints,
   stackActionResult,
   stackActionState,
+  timelinePlacement,
+  tokenActionMarks,
 } from './action-stack';
 
 const action = (id: string, values: Partial<RoundAction> = {}): RoundAction => ({
@@ -95,5 +97,113 @@ describe('what a rectangle says', () => {
     expect(stackActionState(fumble)).toBe('failed');
     expect(stackActionResult(fumble)).toEqual({ kind: 'fumble' });
     expect(stackActionState(action('a', { status: 'completed' }))).toBe('resolved');
+  });
+});
+
+describe('timelinePlacement', () => {
+  const placed = (actions: RoundAction[], current = 4) =>
+    timelinePlacement(actions, 4, current).placement.map(({ action: { id }, start, end, row }) => ({
+      id,
+      start,
+      end,
+      row,
+    }));
+
+  it('spans an ended action from the phase it was declared in to the phase it ended in', () => {
+    expect(placed([action('attack', { phaseStart: 2, phaseEnd: 3, status: 'completed' })])).toEqual([
+      { id: 'attack', start: 2, end: 3, row: 0 },
+    ]);
+  });
+
+  it('draws an open action up to the phase in course', () => {
+    expect(placed([action('attack', { phaseStart: 1 })], 3)).toEqual([{ id: 'attack', start: 1, end: 3, row: 0 }]);
+  });
+
+  it('puts actions that share a phase in different rows and reuses a row once it is free', () => {
+    const result = timelinePlacement(
+      [
+        action('move-1', { phaseStart: 1, phaseEnd: 1, status: 'completed' }),
+        action('attack', { phaseStart: 1, phaseEnd: 3, status: 'completed' }),
+        action('move-2', { phaseStart: 2, phaseEnd: 2, status: 'completed' }),
+        action('move-4', { phaseStart: 4, phaseEnd: 4, status: 'completed' }),
+      ],
+      4,
+      4
+    );
+    expect(result.rows).toBe(2);
+    expect(result.placement.map(({ action: { id }, row }) => [id, row])).toEqual([
+      // From the same phase, the longest first.
+      ['attack', 0],
+      ['move-1', 1],
+      ['move-2', 1],
+      ['move-4', 0],
+    ]);
+  });
+
+  it('keeps the columns inside the round and marks what goes on from the round before', () => {
+    const result = timelinePlacement(
+      [action('carried', { phaseStart: 0, phaseEnd: 9, continuesActionId: 'before' })],
+      4,
+      2
+    );
+    expect(result.placement[0]).toMatchObject({ start: 1, end: 4, carried: true });
+  });
+
+  it('has no rows without actions', () => {
+    expect(timelinePlacement([], 4, 1)).toEqual({ placement: [], rows: 0 });
+  });
+});
+
+describe('tokenActionMarks', () => {
+  const actor = (actorId: string, patch: object = {}) => ({ actorId, initiative: 10, effects: [], ...patch });
+  const marksOf = (actions: RoundAction[], phase = 2) => tokenActionMarks([actor('a1')], actions, phase).get('a1');
+
+  it('has no marks for an actor that has declared nothing, or only free movements', () => {
+    expect(marksOf([])).toEqual({ marks: [], more: 0, urgent: null });
+    expect(marksOf([action('other', { actorId: 'a2' })])?.marks).toEqual([]);
+    expect(marksOf([action('free', { actionType: 'movement', freeAction: true, status: 'completed' })])).toEqual({
+      marks: [],
+      more: 0,
+      urgent: null,
+    });
+  });
+
+  it('gives one mark per action, the first declared first, with the state of each', () => {
+    const result = marksOf([
+      action('attack', { phaseStart: 2 }),
+      action('move', { actionType: 'movement', phaseStart: 1, status: 'completed' }),
+      action('free', { actionType: 'movement', freeAction: true, phaseStart: 1, status: 'completed' }),
+    ]);
+    expect(result?.marks).toEqual([
+      { actionId: 'move', actionType: 'movement', state: 'resolved' },
+      { actionId: 'attack', actionType: 'melee_attack', state: 'pending' },
+    ]);
+    expect(result?.more).toBe(0);
+  });
+
+  it('keeps the actions not over yet and counts the rest when they do not fit', () => {
+    const result = marksOf([
+      action('done-1', { phaseStart: 1, status: 'completed' }),
+      action('done-2', { phaseStart: 1, status: 'completed' }),
+      action('open-1', { phaseStart: 2 }),
+      action('done-3', { phaseStart: 2, status: 'completed' }),
+      action('open-2', { phaseStart: 3 }),
+    ]);
+    expect(result?.marks.map(({ actionId }) => actionId)).toEqual(['done-1', 'open-1', 'open-2']);
+    expect(result?.more).toBe(2);
+  });
+
+  it('says which state asks for attention first', () => {
+    expect(marksOf([action('done', { status: 'completed' })])?.urgent).toBe('resolved');
+    expect(marksOf([action('done', { status: 'completed' }), action('lost', { status: 'interrupted' })])?.urgent).toBe(
+      'failed'
+    );
+    expect(marksOf([action('lost', { status: 'interrupted' }), action('open')])?.urgent).toBe('pending');
+    expect(marksOf([action('open'), action('ready', { readiness: 'optimal' })])?.urgent).toBe('optimal');
+  });
+
+  it('gives no entry to whoever cannot act in the phase', () => {
+    const down = actor('a1', { effects: [{ status: 'unconscious' }] });
+    expect(tokenActionMarks([down], [], 1).size).toBe(0);
   });
 });
