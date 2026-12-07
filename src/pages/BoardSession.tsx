@@ -20,13 +20,11 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
-  useTheme,
 } from '@mui/material';
 import {
   apiErrorCode,
   assetCandidates,
   combatActionInfo,
-  combatColors,
   gameNoticesText,
   useGameEvents,
   useLiveMessages,
@@ -141,6 +139,11 @@ const pacesKey = 'rmu.tactical-board.paces';
 const pathsKey = 'rmu.tactical-board.paths';
 const attacksKey = 'rmu.tactical-board.attacks';
 const imagesKey = 'rmu.tactical-board.images';
+/**
+ * The discs of the action icons beside a token, by the state of the action. Their own colors, not the ones of the
+ * theme: they sit on the map, small, and must tell apart at a glance.
+ */
+const markColors = { declared: '#ff9130', ready: '#4cd964', resolved: '#9aa3ad', failed: '#ff5c50', none: '#ece9da' };
 const actionMarkersKey = 'rmu.tactical-board.action-markers';
 const healthKey = 'rmu.tactical-board.health';
 const weaponRangesKey = 'rmu.tactical-board.weapon-ranges';
@@ -211,7 +214,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [showPaces, setShowPaces] = useState(() => readFlag(pacesKey, true));
   const [showPaths, setShowPaths] = useState(() => readFlag(pathsKey, true));
   const [iconShapes, setIconShapes] = useState<ReadonlyMap<string, Path2D>>(() => new Map());
-  const theme = useTheme();
   const [pick, setPick] = useState<PickRequest | null>(null);
   // Combat (workspace spec 107): what the remote of rmu-mfe-tactical has open, and where its step buttons go.
   // What the remote of the combat dashboard is asked to declare: its whole palette, or one entry of it.
@@ -402,26 +404,21 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const actorsById = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor])), [game.actors]);
   // The action icons over each token (workspace spec 114): the icon of the type in the color of the state.
   const tokenActions = useMemo(() => {
-    const colors = combatColors(theme);
     const stateColor = (state: BarActionState): string =>
       state === 'resolved'
-        ? colors.resolved
+        ? markColors.resolved
         : state === 'failed'
-          ? colors.failed
+          ? markColors.failed
           : state === 'optimal'
-            ? colors.optimal
-            : state === 'unreachable'
-              ? theme.palette.warning.main
-              : state === 'blocked'
-                ? theme.palette.text.disabled
-                : colors.pending;
+            ? markColors.ready
+            : markColors.declared;
     const result = new Map<string, { actions: NonNullable<BoardToken['actions']>; tip: string }>();
     for (const [actorId, { marks, more, urgent }] of markers?.action ?? []) {
       result.set(actorId, {
         actions: {
           icons: marks.map((mark) => ({ icon: mark.actionType, color: stateColor(mark.state) })),
           more,
-          alert: { icon: alertIcon, color: theme.palette.warning.main },
+          alert: { icon: alertIcon, color: markColors.none },
           summary: urgent ? stateColor(urgent) : undefined,
         },
         tip:
@@ -437,7 +434,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       });
     }
     return result;
-  }, [markers, theme, t, commonText]);
+  }, [markers, t, commonText]);
   const iconTypes = useMemo(
     () => [...new Set((roundActions ?? []).map((action) => action.actionType))],
     [roundActions]

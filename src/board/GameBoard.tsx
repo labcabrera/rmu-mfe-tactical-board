@@ -208,25 +208,24 @@ export function tokenInitials(name: string) {
     .toUpperCase();
 }
 
-/** One action icon on its dark disc, centred on the origin. */
+const markInk = '#10151a';
+
+/** One action icon, dark on a disc of the color of its state, centred on the origin. */
 function drawActionIcon(ctx: CanvasRenderingContext2D, shape: Path2D | undefined, color: string) {
   ctx.beginPath();
-  ctx.arc(0, 0, actionIconSize / 2 + 2.5, 0, Math.PI * 2);
-  ctx.fillStyle = '#10151a';
+  ctx.arc(0, 0, actionIconSize / 2 + 2, 0, Math.PI * 2);
+  ctx.fillStyle = color;
   ctx.fill();
-  if (!shape) {
-    // The icon is not loaded yet: a dot keeps its place and its color.
-    ctx.beginPath();
-    ctx.arc(0, 0, 4, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    return;
-  }
+  ctx.strokeStyle = markInk;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Until its icon is loaded the disc keeps its place and its color.
+  if (!shape) return;
   ctx.save();
   const size = actionIconSize / 24;
   ctx.scale(size, size);
   ctx.translate(-12, -12);
-  ctx.fillStyle = color;
+  ctx.fillStyle = markInk;
   ctx.fill(shape);
   ctx.restore();
 }
@@ -333,9 +332,10 @@ function drawToken(
     }
     if (token.actions) {
       const { icons: marks, more = 0, alert, summary } = token.actions;
-      // A row to the right of the token, clear of the arrowhead of its facing.
+      // A row to the right of the token, against its edge; further out when the arrowhead of its facing is there.
+      const turned = token.facing === undefined ? 180 : Math.abs((((token.facing % 360) + 540) % 360) - 180);
       ctx.save();
-      ctx.translate(tokenRadius + 21, 0);
+      ctx.translate(tokenRadius + (turned < 40 ? 22 : 11), 0);
       if (marks.length === 0) {
         if (alert) drawActionIcon(ctx, icons?.get(alert.icon), alert.color);
       } else if (scale < actionIconsScale) {
@@ -353,13 +353,16 @@ function drawToken(
         }
         if (more > 0) {
           ctx.beginPath();
-          ctx.arc(0, 0, actionIconSize / 2 + 2.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#10151a';
+          ctx.arc(0, 0, actionIconSize / 2 + 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ece9da';
           ctx.fill();
+          ctx.strokeStyle = markInk;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
           ctx.font = 'bold 10px system-ui';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#ece9da';
+          ctx.fillStyle = markInk;
           ctx.fillText(`+${more}`, 0, 0.5);
         }
       }
