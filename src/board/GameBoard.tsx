@@ -37,6 +37,8 @@ import {
 export type BoardToken = {
   id: string;
   name: string;
+  /** Draws the token without the label of its name. */
+  hideName?: boolean;
   position: Point;
   imageUrl?: string;
   /** Tried when `imageUrl` does not load (a thumbnail that was never built). */
@@ -370,20 +372,22 @@ function drawToken(
     }
   }
 
-  ctx.font = selected ? 'bold 14px system-ui' : '600 13px system-ui';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const label = token.name;
-  const labelWidth = ctx.measureText(label).width + 16;
-  const labelX = Math.min(Math.max(0, labelWidth / 2 - x), mapWidth - x - labelWidth / 2);
-  // Near the bottom edge the name goes over the token, above the health bar when there is one.
-  const labelY = y + 48 > mapHeight ? (token.health ? -52 : -36) : 36;
-  ctx.beginPath();
-  ctx.roundRect(labelX - labelWidth / 2, labelY - 10, labelWidth, 20, 5);
-  ctx.fillStyle = '#161c17ed';
-  ctx.fill();
-  ctx.fillStyle = selected ? accent : '#ece9da';
-  ctx.fillText(label, labelX, labelY);
+  if (!token.hideName) {
+    ctx.font = selected ? 'bold 12px system-ui' : '600 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = token.name;
+    const labelWidth = ctx.measureText(label).width + 10;
+    const labelX = Math.min(Math.max(0, labelWidth / 2 - x), mapWidth - x - labelWidth / 2);
+    // Against the token, under it; near the bottom edge over it, above the health bar when there is one.
+    const labelY = y + 42 > mapHeight ? (token.health ? -48 : -30) : 30;
+    ctx.beginPath();
+    ctx.roundRect(labelX - labelWidth / 2, labelY - 8, labelWidth, 16, 4);
+    ctx.fillStyle = '#161c17ed';
+    ctx.fill();
+    ctx.fillStyle = selected ? accent : '#ece9da';
+    ctx.fillText(label, labelX, labelY + 0.5);
+  }
   ctx.restore();
 }
 

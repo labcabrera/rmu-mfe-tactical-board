@@ -6,6 +6,7 @@ import BoltIcon from '@mui/icons-material/Bolt';
 import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import GpsFixedIcon from '@mui/icons-material/GpsFixed';
+import LabelIcon from '@mui/icons-material/Label';
 import PortraitIcon from '@mui/icons-material/Portrait';
 import TimelineIcon from '@mui/icons-material/Timeline';
 import TrackChangesIcon from '@mui/icons-material/TrackChanges';
@@ -139,6 +140,7 @@ const pacesKey = 'rmu.tactical-board.paces';
 const pathsKey = 'rmu.tactical-board.paths';
 const attacksKey = 'rmu.tactical-board.attacks';
 const imagesKey = 'rmu.tactical-board.images';
+const namesKey = 'rmu.tactical-board.names';
 /**
  * The discs of the action icons beside a token, by the state of the action. Their own colors, not the ones of the
  * theme: they sit on the map, small, and must tell apart at a glance.
@@ -233,6 +235,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [combatUnavailable, setCombatUnavailable] = useState(false);
   const [showAttacks, setShowAttacks] = useState(() => readFlag(attacksKey, true));
   const [showImages, setShowImages] = useState(() => readFlag(imagesKey, false));
+  const [showNames, setShowNames] = useState(() => readFlag(namesKey, true));
   const [showActionMarkers, setShowActionMarkers] = useState(() => readFlag(actionMarkersKey, true));
   const [showHealth, setShowHealth] = useState(() => readFlag(healthKey, true));
   const [showWeaponRanges, setShowWeaponRanges] = useState(() => readFlag(weaponRangesKey, true));
@@ -451,6 +454,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 position,
                 color: colors.get(actor.id),
                 facing: layout.facings[actor.id],
+                hideName: !showNames,
                 ...(showImages ? tokenImage(imagePaths.get(actor.id)) : {}),
                 health: !editing && showHealth ? healthByActor.get(actor.id) : undefined,
                 actions: !editing && showActionMarkers ? tokenActions.get(actor.id)?.actions : undefined,
@@ -473,6 +477,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       engagement,
       showEngagement,
       showImages,
+      showNames,
       imagePaths,
       tokenActions,
       showHealth,
@@ -640,6 +645,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     viewOption('paths', 'paths', <TimelineIcon fontSize="small" />, showPaths, pathsKey, setShowPaths),
     viewOption('attacks', 'attacks', <GpsFixedIcon fontSize="small" />, showAttacks, attacksKey, setShowAttacks),
     viewOption('images', 'images', <PortraitIcon fontSize="small" />, showImages, imagesKey, setShowImages),
+    viewOption('names', 'names', <LabelIcon fontSize="small" />, showNames, namesKey, setShowNames),
     viewOption(
       'action-markers',
       'action-markers',

@@ -36,3 +36,12 @@ The board SHALL show a hint under the view bar only while an operation expects s
 
 - **WHEN** the user declares a movement and the board waits for its destination
 - **THEN** the hint says what to click.
+
+### Requirement: Names of the tokens
+
+The view bar SHALL offer an option that shows or hides the label with the name of each token. The label SHALL be drawn against the token, under it.
+
+#### Scenario: Names off
+
+- **WHEN** the user turns the names option off
+- **THEN** the tokens are drawn without their name labels.
