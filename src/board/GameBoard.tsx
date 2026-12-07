@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
-import { Box, Button, ButtonGroup } from '@mui/material';
+import { Box, Button, ButtonGroup, Typography } from '@mui/material';
 import { useBoardText } from '../i18n';
 import {
   boardPointAt,
@@ -37,6 +37,8 @@ import {
 export type BoardToken = {
   id: string;
   name: string;
+  /** Draws the token without the label of its name. */
+  hideName?: boolean;
   position: Point;
   imageUrl?: string;
   /** Tried when `imageUrl` does not load (a thumbnail that was never built). */
@@ -47,14 +49,23 @@ export type BoardToken = {
   down?: boolean;
   /** Target of an open attack of the selected token: a ring in the color of the attacks. */
   targeted?: boolean;
-  /** Mark over the token: its actor has declared nothing in the round, has actions under way or has resolved them all. */
-  action?: 'none' | 'acting' | 'done';
+  /**
+   * Marks to the right of the token: one icon per action of its actor in the round, each in the color of
+   * its state, and how many more do not fit. Without icons its actor has declared nothing and `alert` is drawn. Too
+   * small on screen, the row becomes one mark: the alert, or a dot in the `summary` color.
+   */
+  actions?: {
+    icons: { icon: string; color: string }[];
+    more?: number;
+    alert?: { icon: string; color: string };
+    summary?: string;
+  };
+  /** What the pointer over the token says, for example its actions. */
+  tip?: string;
   /** Where its actor faces, in degrees clockwise from the positive x axis: an arrow on the edge of the token. */
   facing?: number;
   /** Health bar over the token: how full it is (0 to 1) and its color. */
   health?: { ratio: number; level: 'good' | 'hurt' | 'critical' };
-  /** Badge at the bottom right: whether its actor may still move in the phase. */
-  movement?: 'available' | 'used';
   /** Reach of its melee attacks, in feet: a shaded zone around the token. */
   engagement?: number;
 };
@@ -124,12 +135,14 @@ const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
 const turnColor = '#f0a83a';
-const actionColors = { none: '#4c9aff', acting: turnColor, done: '#8b9198' };
+/** Below this scale the action icons of a token become one mark. */
+const actionIconsScale = 0.8;
+const actionIconSize = 14;
+const actionIconStep = 19;
 const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
 const healthBarOffset = 18;
 // The zone an actor threatens is a faint wash of its own color: its flanks a little stronger, its rear the strongest.
 const engagementAlpha = { front: 0.07, flank: 0.13, rear: 0.2 };
-const movementColors = { available: '#3fb950', used: '#8b9198' };
 const attackColor = '#e5484d';
 /** Slowest pace first: cool to warm. */
 const rangeColors = ['#8fb7c9', '#9ccf9a', '#d8d48a', '#e9bd73', '#e59a66', '#e07a6a'];
@@ -161,6 +174,10 @@ interface EditorInteractions {
 interface Props {
   board: BoardDimensions;
   tokens: Token[];
+  /** The shapes of the icons the tokens name in `actions`, each drawn in a 24 by 24 box. */
+  icons?: ReadonlyMap<string, Path2D>;
+  /** Says the scale of the map over the zoom buttons. */
+  scaleLabel?: string;
   scenery: Scenery[];
   /** Reach of the selected token at each pace, in feet: one labeled circle each. */
   ranges?: BoardRange[];
@@ -193,13 +210,36 @@ export function tokenInitials(name: string) {
     .toUpperCase();
 }
 
+const markInk = '#10151a';
+
+/** One action icon, dark on a disc of the color of its state, centred on the origin. */
+function drawActionIcon(ctx: CanvasRenderingContext2D, shape: Path2D | undefined, color: string) {
+  ctx.beginPath();
+  ctx.arc(0, 0, actionIconSize / 2 + 2, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = markInk;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Until its icon is loaded the disc keeps its place and its color.
+  if (!shape) return;
+  ctx.save();
+  const size = actionIconSize / 24;
+  ctx.scale(size, size);
+  ctx.translate(-12, -12);
+  ctx.fillStyle = markInk;
+  ctx.fill(shape);
+  ctx.restore();
+}
+
 function drawToken(
   ctx: CanvasRenderingContext2D,
   token: Token,
   image: HTMLImageElement | undefined,
   selected: boolean,
   board: BoardDimensions,
-  scale = 1
+  scale = 1,
+  icons?: ReadonlyMap<string, Path2D>
 ) {
   const mapWidth = board.width * pixelsPerFoot;
   const mapHeight = board.height * pixelsPerFoot;
@@ -292,61 +332,70 @@ function drawToken(
         ctx.fill();
       }
     }
-    if (token.action) {
-      ctx.beginPath();
-      ctx.arc(0, -(tokenRadius + 4), 6, 0, Math.PI * 2);
-      ctx.fillStyle = actionColors[token.action];
-      ctx.fill();
-      ctx.strokeStyle = '#10151a';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    if (token.movement) {
-      const offset = tokenRadius * 0.78;
+    if (token.actions) {
+      const { icons: marks, more = 0, alert, summary } = token.actions;
+      // A row to the right of the token, against its edge; further out when the arrowhead of its facing is there.
+      const turned = token.facing === undefined ? 180 : Math.abs((((token.facing % 360) + 540) % 360) - 180);
       ctx.save();
-      ctx.translate(offset, offset);
-      ctx.beginPath();
-      ctx.arc(0, 0, 8, 0, Math.PI * 2);
-      ctx.fillStyle = '#10151a';
-      ctx.fill();
-      ctx.strokeStyle = movementColors[token.movement];
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      // A double chevron: on the move.
-      ctx.lineWidth = 2;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      for (const x0 of [-3.5, 0.5]) {
-        ctx.moveTo(x0, -3.5);
-        ctx.lineTo(x0 + 3, 0);
-        ctx.lineTo(x0, 3.5);
+      ctx.translate(tokenRadius + (turned < 40 ? 22 : 11), 0);
+      if (marks.length === 0) {
+        if (alert) drawActionIcon(ctx, icons?.get(alert.icon), alert.color);
+      } else if (scale < actionIconsScale) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, Math.PI * 2);
+        ctx.fillStyle = summary ?? marks[0].color;
+        ctx.fill();
+        ctx.strokeStyle = '#10151a';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        for (const mark of marks) {
+          drawActionIcon(ctx, icons?.get(mark.icon), mark.color);
+          ctx.translate(actionIconStep, 0);
+        }
+        if (more > 0) {
+          ctx.beginPath();
+          ctx.arc(0, 0, actionIconSize / 2 + 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ece9da';
+          ctx.fill();
+          ctx.strokeStyle = markInk;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.font = 'bold 10px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = markInk;
+          ctx.fillText(`+${more}`, 0, 0.5);
+        }
       }
-      ctx.stroke();
       ctx.restore();
     }
   }
 
-  ctx.font = selected ? 'bold 14px system-ui' : '600 13px system-ui';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const label = token.name;
-  const labelWidth = ctx.measureText(label).width + 16;
-  const labelX = Math.min(Math.max(0, labelWidth / 2 - x), mapWidth - x - labelWidth / 2);
-  // Near the bottom edge the name goes over the token, above the health bar when there is one.
-  const labelY = y + 48 > mapHeight ? (token.health ? -52 : -36) : 36;
-  ctx.beginPath();
-  ctx.roundRect(labelX - labelWidth / 2, labelY - 10, labelWidth, 20, 5);
-  ctx.fillStyle = '#161c17ed';
-  ctx.fill();
-  ctx.fillStyle = selected ? accent : '#ece9da';
-  ctx.fillText(label, labelX, labelY);
+  if (!token.hideName) {
+    ctx.font = selected ? 'bold 12px system-ui' : '600 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = token.name;
+    const labelWidth = ctx.measureText(label).width + 10;
+    const labelX = Math.min(Math.max(0, labelWidth / 2 - x), mapWidth - x - labelWidth / 2);
+    // Against the token, under it; near the bottom edge over it, above the health bar when there is one.
+    const labelY = y + 42 > mapHeight ? (token.health ? -48 : -30) : 30;
+    ctx.beginPath();
+    ctx.roundRect(labelX - labelWidth / 2, labelY - 8, labelWidth, 16, 4);
+    ctx.fillStyle = '#161c17ed';
+    ctx.fill();
+    ctx.fillStyle = selected ? accent : '#ece9da';
+    ctx.fillText(label, labelX, labelY + 0.5);
+  }
   ctx.restore();
 }
 
 export function GameBoard({
   board,
   tokens,
+  icons,
+  scaleLabel,
   scenery,
   paths,
   ranges,
@@ -687,7 +736,15 @@ export function GameBoard({
       moveDrag && !editor && token.id === moveDrag.tokenId ? { ...token, position: moveDrag.position } : token;
     for (const token of tokens) {
       if (token !== selected)
-        drawToken(ctx, shown(token), token.imageUrl ? images.get(token.imageUrl) : undefined, false, board, scale);
+        drawToken(
+          ctx,
+          shown(token),
+          token.imageUrl ? images.get(token.imageUrl) : undefined,
+          false,
+          board,
+          scale,
+          icons
+        );
     }
     if (selected)
       drawToken(
@@ -696,9 +753,11 @@ export function GameBoard({
         selected.imageUrl ? images.get(selected.imageUrl) : undefined,
         true,
         board,
-        scale
+        scale,
+        icons
       );
   }, [
+    icons,
     moves,
     moveDrag,
     editor,
@@ -971,7 +1030,14 @@ export function GameBoard({
         tabIndex={0}
         aria-label={editor ? t('board-canvas-editor-label') : t('board-canvas-label')}
         onPointerDown={startPointer}
-        onPointerMove={trackPointer}
+        onPointerMove={(event) => {
+          trackPointer(event);
+          // What the token under a resting pointer says: the native tooltip of the canvas.
+          if (gesture.current || !view) return;
+          const point = pointFromClient({ x: event.clientX, y: event.clientY }, event.currentTarget, view);
+          const tip = (point && tokenAt(point)?.tip) || '';
+          if (event.currentTarget.title !== tip) event.currentTarget.title = tip;
+        }}
         onPointerUp={endPointer}
         onPointerCancel={clearPointer}
         onLostPointerCapture={clearPointer}
@@ -993,6 +1059,28 @@ export function GameBoard({
           '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: '-2px' },
         }}
       />
+      {scaleLabel && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{
+            position: 'absolute',
+            right: 12,
+            // Over the two zoom buttons.
+            bottom: 12 + 88 + 6,
+            px: 0.75,
+            py: 0.25,
+            borderRadius: 1,
+            bgcolor: 'background.paper',
+            border: 1,
+            borderColor: 'divider',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {scaleLabel}
+        </Typography>
+      )}
       <ButtonGroup
         orientation="vertical"
         variant="outlined"

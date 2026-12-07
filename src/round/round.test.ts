@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  actionMarkers,
   engagementRange,
   health,
-  movementMarkers,
   phaseDeclarations,
   sortActors,
   type RoundAction,
@@ -117,60 +115,6 @@ describe('sortActors', () => {
       ['c', 15],
     ]);
     expect(sortActors(actors, 'initiative', initiatives).map(({ id }) => id)).toEqual(['c', 'a', 'b']);
-  });
-});
-
-describe('actionMarkers', () => {
-  const closed = (actorId: string, phaseStart: number): RoundAction => ({
-    ...action(actorId, phaseStart),
-    actionType: 'melee_attack',
-    status: 'completed',
-  });
-
-  it('is none without an action declared in the round', () => {
-    expect(actionMarkers([actor('a', 10)], [], 1).get('a')).toBe('none');
-    expect(actionMarkers([actor('a', 10)], [closed('b', 1)], 1).get('a')).toBe('none');
-  });
-
-  it('is acting while one of its actions is not resolved, whatever its phase', () => {
-    const open = { ...action('a', 1, 3), actionType: 'melee_attack' };
-    expect(actionMarkers([actor('a', 10)], [open], 2).get('a')).toBe('acting');
-    expect(actionMarkers([actor('a', 10)], [closed('a', 1), { ...open, status: 'held' }], 4).get('a')).toBe('acting');
-  });
-
-  it('is done with every action it declared resolved', () => {
-    expect(actionMarkers([actor('a', 10)], [closed('a', 1), closed('a', 2)], 3).get('a')).toBe('done');
-  });
-
-  it('gives no mark to whoever cannot act', () => {
-    const down = actor('a', 10, { effects: [{ status: 'unconscious' }] });
-    const surprised = actor('b', 10, { apCapacity: [0, 0, 1, 1] });
-    expect(actionMarkers([down, surprised], [], 1).size).toBe(0);
-    expect(actionMarkers([surprised], [], 3).get('b')).toBe('none');
-  });
-});
-
-describe('movementMarkers', () => {
-  it('is used once a movement is declared in the phase, normal or free, and available in the next one', () => {
-    const actors = [actor('a', 10), actor('b', 8), actor('c', 6)];
-    const actions = [
-      { ...action('a', 1), status: 'completed' },
-      { ...action('b', 1), status: 'completed', freeAction: true },
-    ];
-    expect(Object.fromEntries(movementMarkers(actors, actions, 1))).toEqual({ a: 'used', b: 'used', c: 'available' });
-    expect(Object.fromEntries(movementMarkers(actors, actions, 2))).toEqual({
-      a: 'available',
-      b: 'available',
-      c: 'available',
-    });
-  });
-
-  it('is used while a movement of an earlier phase is still open', () => {
-    expect(movementMarkers([actor('a', 10)], [action('a', 1, 2)], 2).get('a')).toBe('used');
-  });
-
-  it('gives no mark to whoever cannot act', () => {
-    expect(movementMarkers([actor('a', 10, { effects: [{ status: 'dead' }] })], [], 1).size).toBe(0);
   });
 });
 

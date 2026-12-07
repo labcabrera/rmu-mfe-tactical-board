@@ -128,7 +128,7 @@ const hasEffect = (actor: RoundActor, statuses: string[]) =>
 /** Dead, dying or unconscious: out of the fight. */
 export const isDown = (actor: RoundActor): boolean => hasEffect(actor, downStatuses);
 
-function cannotActInPhase(actor: RoundActor, phase: number): boolean {
+export function cannotActInPhase(actor: RoundActor, phase: number): boolean {
   if (isDown(actor) || hasEffect(actor, ['flatfooted'])) return true;
   if (actor.apCapacity?.length) {
     return actor.apCapacity.every((points) => points === 0) || actor.apCapacity[phase - 1] === 0;
@@ -160,52 +160,6 @@ export function phaseDeclarations(
     } else if (busy.has(actor.actorId)) {
       result.set(actor.actorId, 'declared');
     }
-  }
-  return result;
-}
-
-const closedStatuses = ['completed', 'interrupted', 'expired', 'carried'];
-const isOpen = (action: RoundAction) => !closedStatuses.includes(action.status);
-
-/** What the mark over a token says of the actions of its actor in the round (workspace spec 109). */
-export type ActionMarker = 'none' | 'acting' | 'done';
-
-/**
- * The action mark of each actor: `none` without an action declared in the round, `acting` with one that is not resolved
- * yet, `done` with every one it declared resolved. No entry for whoever cannot act in the phase.
- */
-export function actionMarkers(actors: RoundActor[], actions: RoundAction[], phase: number): Map<string, ActionMarker> {
-  const result = new Map<string, ActionMarker>();
-  for (const actor of actors) {
-    if (cannotActInPhase(actor, phase)) continue;
-    const own = actions.filter((action) => action.actorId === actor.actorId);
-    result.set(actor.actorId, own.length === 0 ? 'none' : own.some(isOpen) ? 'acting' : 'done');
-  }
-  return result;
-}
-
-/** Whether an actor may still move in a phase. */
-export type MovementMarker = 'available' | 'used';
-
-/**
- * The movement mark of each actor in a phase: `used` once it has declared a movement in it, normal or free (one
- * movement in a phase, workspace spec 109, decision 4), or carries one still open. No entry for whoever cannot act.
- */
-export function movementMarkers(
-  actors: RoundActor[],
-  actions: RoundAction[],
-  phase: number
-): Map<string, MovementMarker> {
-  const result = new Map<string, MovementMarker>();
-  for (const actor of actors) {
-    if (cannotActInPhase(actor, phase)) continue;
-    const moved = actions.some(
-      (action) =>
-        action.actorId === actor.actorId &&
-        action.actionType === 'movement' &&
-        (action.phaseStart === phase || (isOpen(action) && takesPhase(action, phase)))
-    );
-    result.set(actor.actorId, moved ? 'used' : 'available');
   }
   return result;
 }

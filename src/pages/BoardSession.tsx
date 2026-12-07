@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from 'react-oidc-context';
+import AdjustIcon from '@mui/icons-material/Adjust';
+import BoltIcon from '@mui/icons-material/Bolt';
+import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
+import FavoriteIcon from '@mui/icons-material/Favorite';
+import GpsFixedIcon from '@mui/icons-material/GpsFixed';
+import LabelIcon from '@mui/icons-material/Label';
+import PortraitIcon from '@mui/icons-material/Portrait';
+import TimelineIcon from '@mui/icons-material/Timeline';
+import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import {
   Box,
   Button,
   ButtonBase,
-  Checkbox,
   Chip,
-  ListItemText,
-  Menu,
-  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -29,14 +34,16 @@ import {
   type GameNotice,
 } from '@labcabrera-rmu/rmu-react-shared-lib';
 import ActionBar from '../actions/ActionBar';
+import ActionIconShapes, { alertIcon } from '../actions/ActionIconShapes';
 import ActionStack from '../actions/ActionStack';
-import { actionBar, needsTarget, type BarButton } from '../actions/action-bar';
-import { actorActionStack } from '../actions/action-stack';
+import { actionBar, needsTarget, type BarActionState, type BarButton } from '../actions/action-bar';
+import { actorActionStack, tokenActionMarks } from '../actions/action-stack';
 import { updateBoard } from '../api/board.api';
 import type { Board, BoardActor, BoardGame, GameSide } from '../api/board.dto';
 import ActorEffects from '../board/ActorEffects';
 import { BoardEditor } from '../board/BoardEditor';
 import { GameBoard, type BoardPath, type BoardRange, type BoardToken, type PendingMove } from '../board/GameBoard';
+import ViewBar, { type ViewOption } from '../board/ViewBar';
 import {
   addScenery,
   isSceneryKind,
@@ -57,10 +64,8 @@ import { endBoardMovement, removeBoardMovement, setActorFacing } from '../moveme
 import { canDeclareMovement, feet, movementEntries, paceRanges } from '../movement/movement';
 import { declareMovement } from '../movement/tactical.api';
 import {
-  actionMarkers,
   health,
   isDown,
-  movementMarkers,
   phaseDeclarations,
   sortActors,
   type ActorProfile,
@@ -135,8 +140,13 @@ const pacesKey = 'rmu.tactical-board.paces';
 const pathsKey = 'rmu.tactical-board.paths';
 const attacksKey = 'rmu.tactical-board.attacks';
 const imagesKey = 'rmu.tactical-board.images';
+const namesKey = 'rmu.tactical-board.names';
+/**
+ * The discs of the action icons beside a token, by the state of the action. Their own colors, not the ones of the
+ * theme: they sit on the map, small, and must tell apart at a glance.
+ */
+const markColors = { declared: '#ff9130', ready: '#4cd964', resolved: '#9aa3ad', failed: '#ff5c50', none: '#ece9da' };
 const actionMarkersKey = 'rmu.tactical-board.action-markers';
-const movementMarkersKey = 'rmu.tactical-board.movement-markers';
 const healthKey = 'rmu.tactical-board.health';
 const weaponRangesKey = 'rmu.tactical-board.weapon-ranges';
 
@@ -205,7 +215,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [showEngagement, setShowEngagement] = useState(() => readFlag(engagementKey, true));
   const [showPaces, setShowPaces] = useState(() => readFlag(pacesKey, true));
   const [showPaths, setShowPaths] = useState(() => readFlag(pathsKey, true));
-  const [viewMenu, setViewMenu] = useState<HTMLElement | null>(null);
+  const [iconShapes, setIconShapes] = useState<ReadonlyMap<string, Path2D>>(() => new Map());
   const [pick, setPick] = useState<PickRequest | null>(null);
   // Combat (workspace spec 107): what the remote of rmu-mfe-tactical has open, and where its step buttons go.
   // What the remote of the combat dashboard is asked to declare: its whole palette, or one entry of it.
@@ -225,8 +235,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [combatUnavailable, setCombatUnavailable] = useState(false);
   const [showAttacks, setShowAttacks] = useState(() => readFlag(attacksKey, true));
   const [showImages, setShowImages] = useState(() => readFlag(imagesKey, false));
+  const [showNames, setShowNames] = useState(() => readFlag(namesKey, true));
   const [showActionMarkers, setShowActionMarkers] = useState(() => readFlag(actionMarkersKey, true));
-  const [showMovementMarkers, setShowMovementMarkers] = useState(() => readFlag(movementMarkersKey, true));
   const [showHealth, setShowHealth] = useState(() => readFlag(healthKey, true));
   const [showWeaponRanges, setShowWeaponRanges] = useState(() => readFlag(weaponRangesKey, true));
   const boardRef = useRef(board);
@@ -391,11 +401,47 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const markers = useMemo(() => {
     if (phaseNumber <= 0 || game.status !== 'in_progress' || !roundActions) return undefined;
     return {
-      action: actionMarkers(roundActors, roundActions, phaseNumber),
-      movement: movementMarkers(roundActors, roundActions, phaseNumber),
+      action: tokenActionMarks(roundActors, roundActions, phaseNumber),
     };
   }, [phaseNumber, game.status, roundActors, roundActions]);
   const actorsById = useMemo(() => new Map(game.actors.map((actor) => [actor.id, actor])), [game.actors]);
+  // The action icons over each token (workspace spec 114): the icon of the type in the color of the state.
+  const tokenActions = useMemo(() => {
+    const stateColor = (state: BarActionState): string =>
+      state === 'resolved'
+        ? markColors.resolved
+        : state === 'failed'
+          ? markColors.failed
+          : state === 'optimal'
+            ? markColors.ready
+            : markColors.declared;
+    const result = new Map<string, { actions: NonNullable<BoardToken['actions']>; tip: string }>();
+    for (const [actorId, { marks, more, urgent }] of markers?.action ?? []) {
+      result.set(actorId, {
+        actions: {
+          icons: marks.map((mark) => ({ icon: mark.actionType, color: stateColor(mark.state) })),
+          more,
+          alert: { icon: alertIcon, color: markColors.none },
+          summary: urgent ? stateColor(urgent) : undefined,
+        },
+        tip:
+          marks.length === 0
+            ? t('board-token-no-actions')
+            : [
+                ...marks.map(
+                  (mark) =>
+                    `${commonText(combatActionInfo(mark.actionType).labelKey)}: ${t(`board-bar-state-${mark.state}`)}`
+                ),
+                ...(more > 0 ? [t('board-token-more-actions', { count: more })] : []),
+              ].join('\n'),
+      });
+    }
+    return result;
+  }, [markers, t, commonText]);
+  const iconTypes = useMemo(
+    () => [...new Set((roundActions ?? []).map((action) => action.actionType))],
+    [roundActions]
+  );
   const tokens = useMemo<BoardToken[]>(
     () =>
       game.actors.flatMap((actor) => {
@@ -408,10 +454,12 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 position,
                 color: colors.get(actor.id),
                 facing: layout.facings[actor.id],
+                hideName: !showNames,
                 ...(showImages ? tokenImage(imagePaths.get(actor.id)) : {}),
-                health: !editing && showHealth ? healthByActor.get(actor.id) : undefined,
-                action: !editing && showActionMarkers ? markers?.action.get(actor.id) : undefined,
-                movement: !editing && showMovementMarkers ? markers?.movement.get(actor.id) : undefined,
+                // A dead or unconscious actor has no health bar: it is out of the fight.
+                health: !editing && showHealth && !downActors.has(actor.id) ? healthByActor.get(actor.id) : undefined,
+                actions: !editing && showActionMarkers ? tokenActions.get(actor.id)?.actions : undefined,
+                tip: !editing && showActionMarkers ? tokenActions.get(actor.id)?.tip : undefined,
                 turn: !editing && declarations?.get(actor.id) === 'turn',
                 down: downActors.has(actor.id),
                 targeted: !editing && targetedActors.has(actor.id),
@@ -430,12 +478,12 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       engagement,
       showEngagement,
       showImages,
+      showNames,
       imagePaths,
-      markers,
+      tokenActions,
       showHealth,
       healthByActor,
       showActionMarkers,
-      showMovementMarkers,
       downActors,
       targetedActors,
     ]
@@ -549,6 +597,66 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     dragMove &&
     t('board-move-hint-drag', { name: actorsById.get(dragMove.tokenId)?.name, distance: feet(dragMove.distance) });
   const shownPaths = [...(showPaths ? paths : []), ...(showAttacks ? attackPaths : [])];
+  // Said only while something is expected of the user: placing, editing, picking a point or dragging a movement.
+  const operationHint = placingToken
+    ? t('board-hint-place-token', { name: actorsById.get(placingToken)?.name })
+    : placing
+      ? t('board-hint-place-scenery')
+      : editing
+        ? t('board-hint-edit')
+        : pick
+          ? pick.hint
+          : dragHint || null;
+  const viewOption = (
+    key: string,
+    name: string,
+    icon: ViewOption['icon'],
+    on: boolean,
+    storageKey: string,
+    set: (value: boolean) => void
+  ): ViewOption => ({
+    key,
+    label: t(`board-view-${name}`),
+    help: t(`board-view-${name}-help`),
+    icon,
+    on,
+    onToggle: () => {
+      writeFlag(storageKey, !on);
+      set(!on);
+    },
+  });
+  const viewOptions: ViewOption[] = [
+    viewOption(
+      'engagement',
+      'engagement',
+      <AdjustIcon fontSize="small" />,
+      showEngagement,
+      engagementKey,
+      setShowEngagement
+    ),
+    viewOption('paces', 'paces', <DirectionsRunIcon fontSize="small" />, showPaces, pacesKey, setShowPaces),
+    viewOption(
+      'weapon-ranges',
+      'weapon-ranges',
+      <TrackChangesIcon fontSize="small" />,
+      showWeaponRanges,
+      weaponRangesKey,
+      setShowWeaponRanges
+    ),
+    viewOption('paths', 'paths', <TimelineIcon fontSize="small" />, showPaths, pathsKey, setShowPaths),
+    viewOption('attacks', 'attacks', <GpsFixedIcon fontSize="small" />, showAttacks, attacksKey, setShowAttacks),
+    viewOption('images', 'images', <PortraitIcon fontSize="small" />, showImages, imagesKey, setShowImages),
+    viewOption('names', 'names', <LabelIcon fontSize="small" />, showNames, namesKey, setShowNames),
+    viewOption(
+      'action-markers',
+      'action-markers',
+      <BoltIcon fontSize="small" />,
+      showActionMarkers,
+      actionMarkersKey,
+      setShowActionMarkers
+    ),
+    viewOption('health', 'health', <FavoriteIcon fontSize="small" />, showHealth, healthKey, setShowHealth),
+  ];
 
   /** Opens an action in the dialog of the dashboard; an attack goes with the distances the board measures. */
   function openInDialog(action: { id: string; actorId: string }, targetId?: string) {
@@ -984,125 +1092,6 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             </Button>
           </>
         )}
-        {!editing && (
-          <>
-            <Button
-              variant="outlined"
-              aria-haspopup="menu"
-              aria-expanded={!!viewMenu}
-              onClick={(event) => setViewMenu(event.currentTarget)}
-            >
-              {t('board-view')}
-            </Button>
-            <Menu anchorEl={viewMenu} open={!!viewMenu} onClose={() => setViewMenu(null)}>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showEngagement}
-                onClick={() => {
-                  writeFlag(engagementKey, !showEngagement);
-                  setShowEngagement(!showEngagement);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showEngagement} tabIndex={-1} disableRipple />
-                <ListItemText primary={t('board-view-engagement')} secondary={t('board-view-engagement-help')} />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showPaces}
-                onClick={() => {
-                  writeFlag(pacesKey, !showPaces);
-                  setShowPaces(!showPaces);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showPaces} tabIndex={-1} disableRipple />
-                <ListItemText primary={t('board-view-paces')} secondary={t('board-view-paces-help')} />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showWeaponRanges}
-                onClick={() => {
-                  writeFlag(weaponRangesKey, !showWeaponRanges);
-                  setShowWeaponRanges(!showWeaponRanges);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showWeaponRanges} tabIndex={-1} disableRipple />
-                <ListItemText primary={t('board-view-weapon-ranges')} secondary={t('board-view-weapon-ranges-help')} />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showPaths}
-                onClick={() => {
-                  writeFlag(pathsKey, !showPaths);
-                  setShowPaths(!showPaths);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showPaths} tabIndex={-1} disableRipple />
-                <ListItemText primary={t('board-view-paths')} secondary={t('board-view-paths-help')} />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showAttacks}
-                onClick={() => {
-                  writeFlag(attacksKey, !showAttacks);
-                  setShowAttacks(!showAttacks);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showAttacks} tabIndex={-1} disableRipple />
-                <ListItemText primary={t('board-view-attacks')} secondary={t('board-view-attacks-help')} />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showImages}
-                onClick={() => {
-                  writeFlag(imagesKey, !showImages);
-                  setShowImages(!showImages);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showImages} tabIndex={-1} disableRipple />
-                <ListItemText primary={t('board-view-images')} secondary={t('board-view-images-help')} />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showActionMarkers}
-                onClick={() => {
-                  writeFlag(actionMarkersKey, !showActionMarkers);
-                  setShowActionMarkers(!showActionMarkers);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showActionMarkers} tabIndex={-1} disableRipple />
-                <ListItemText
-                  primary={t('board-view-action-markers')}
-                  secondary={t('board-view-action-markers-help')}
-                />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showMovementMarkers}
-                onClick={() => {
-                  writeFlag(movementMarkersKey, !showMovementMarkers);
-                  setShowMovementMarkers(!showMovementMarkers);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showMovementMarkers} tabIndex={-1} disableRipple />
-                <ListItemText
-                  primary={t('board-view-movement-markers')}
-                  secondary={t('board-view-movement-markers-help')}
-                />
-              </MenuItem>
-              <MenuItem
-                role="menuitemcheckbox"
-                aria-checked={showHealth}
-                onClick={() => {
-                  writeFlag(healthKey, !showHealth);
-                  setShowHealth(!showHealth);
-                }}
-              >
-                <Checkbox edge="start" size="small" checked={showHealth} tabIndex={-1} disableRipple />
-                <ListItemText primary={t('board-view-health')} secondary={t('board-view-health-help')} />
-              </MenuItem>
-            </Menu>
-          </>
-        )}
         <Button
           variant="outlined"
           aria-controls="board-panel"
@@ -1135,6 +1124,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
           <GameBoard
             board={layout.dimensions}
             tokens={tokens}
+            icons={iconShapes}
+            scaleLabel={t('board-grid-scale', { grid: layout.dimensions.grid })}
             scenery={layout.scenery}
             paths={editing ? undefined : shownPaths}
             // While a movement waits for its token, only its circle is drawn around it.
@@ -1167,35 +1158,38 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             selectedId={selectedActor?.id ?? null}
             onSelect={selectActor}
           />
-          <Box
+          {/* The view options and, under them, what the operation under way expects. */}
+          <Stack
+            spacing={1}
             sx={{
               position: 'absolute',
               top: 12,
               left: 12,
               maxWidth: 'calc(100% - 24px)',
+              alignItems: 'flex-start',
               pointerEvents: 'none',
-              bgcolor: 'background.paper',
-              border: 1,
-              borderColor: 'divider',
-              borderRadius: 1,
-              px: 1.25,
-              py: 0.6,
             }}
           >
-            <Typography variant="body2" color="text.secondary">
-              {placingToken
-                ? t('board-hint-place-token', { name: actorsById.get(placingToken)?.name })
-                : placing
-                  ? t('board-hint-place-scenery')
-                  : editing
-                    ? t('board-hint-edit')
-                    : pick
-                      ? pick.hint
-                      : dragHint
-                        ? dragHint
-                        : t(canAct ? 'board-hint-movement' : 'board-hint-view', { grid: layout.dimensions.grid })}
-            </Typography>
-          </Box>
+            <ViewBar label={t('board-view')} options={viewOptions} />
+            {operationHint && (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                role="status"
+                sx={{
+                  bgcolor: 'background.paper',
+                  border: 1,
+                  borderColor: 'divider',
+                  borderRadius: 1,
+                  px: 1.25,
+                  py: 0.6,
+                }}
+              >
+                {operationHint}
+              </Typography>
+            )}
+          </Stack>
+          <ActionIconShapes actionTypes={iconTypes} onShapes={setIconShapes} />
           {/* The stack of actions (left), the action bar (centre) and the effects (right) share the lower edge of the map. */}
           <Box
             sx={{
@@ -1216,11 +1210,14 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
               <ActionStack
                 actorName={selectedActor.name}
                 actions={actorActionStack(roundActions, selectedActor.id)}
+                phases={4}
+                currentPhase={phaseNumber}
                 actorNames={actorNames}
                 toMove={toMove}
                 canDelete={canAct && game.status === 'in_progress' && !combatUnavailable}
                 busy={barBusy || !!pick}
                 onDelete={(action) => void deleteAction(action)}
+                onOpen={(action) => openActionById(action.id)}
               />
             )}
             {!editing && canAct && selectedActor && selectedBar && (
