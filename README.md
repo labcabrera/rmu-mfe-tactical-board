@@ -46,7 +46,7 @@ Open a tactical game at http://localhost and use **Create board** or **Open boar
 
 Visible text goes through `t()`: the linter rejects literal strings. The translations are in [rmu-mfe-assets](https://github.com/labcabrera/rmu-mfe-assets), in `locales/tactical-board_{en,es}.json`. The panel of the prototype is outside `src/` and keeps literal English text.
 
-Behaviour changes follow the OpenSpec workflow of `openspec/`, described in [AGENTS.md](AGENTS.md). Commits follow Conventional Commits, checked by commitlint on commit.
+The specs of the project are kept in the RMU Engine workspace, not in this repository. Commits follow Conventional Commits, checked by commitlint on commit.
 
 ## Configuration
 
