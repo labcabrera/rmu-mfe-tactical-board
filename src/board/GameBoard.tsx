@@ -31,6 +31,7 @@ import {
   type BoardDimensions,
   type Point,
 } from './geometry';
+import { actionDiscRadius, actionIconSize, actionIconX, facingArrow, tokenRadius } from './tokenMarks';
 
 /** A token on the board: an actor of the game at a position, in feet. */
 /** `turn`: the actor is the next to declare in the phase, and its token gets a ring. */
@@ -130,23 +131,20 @@ function drawPath(ctx: CanvasRenderingContext2D, path: BoardPath, scale: number)
   }
   ctx.restore();
 }
-/** 2.5' on the board: a token fills a 5' square. */
-const tokenRadius = 19;
 const accent = '#f2c981';
 const dragThreshold = 6;
 const turnColor = '#f0a83a';
 /** Below this scale the action icons of a token become one mark. */
 const actionIconsScale = 0.8;
-const actionIconSize = 14;
 const actionIconStep = 19;
 const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
 const healthBarOffset = { near: 10, ring: 15, arrow: 18 };
 /** How much of their color the edge and the marks of a token keep while another one is selected. */
 const mutedAlpha = 0.55;
 
-/** Degrees between where a token faces and a direction; 180 when it faces nowhere. */
-const turnedFrom = (facing: number | undefined, direction: number) =>
-  facing === undefined ? 180 : Math.abs(((((facing - direction) % 360) + 540) % 360) - 180);
+/** Degrees between where a token faces and straight up; 180 when it faces nowhere. */
+const turnedFromUp = (facing: number | undefined) =>
+  facing === undefined ? 180 : Math.abs(((((facing + 90) % 360) + 540) % 360) - 180);
 // The zone an actor threatens is a faint wash of its own color: its flanks a little stronger, its rear the strongest.
 const engagementAlpha = { front: 0.07, flank: 0.13, rear: 0.2 };
 const attackColor = '#e5484d';
@@ -221,7 +219,7 @@ const markInk = '#10151a';
 /** One action icon, dark on a disc of the color of its state, centred on the origin. */
 function drawActionIcon(ctx: CanvasRenderingContext2D, shape: Path2D | undefined, color: string) {
   ctx.beginPath();
-  ctx.arc(0, 0, actionIconSize / 2 + 2, 0, Math.PI * 2);
+  ctx.arc(0, 0, actionDiscRadius, 0, Math.PI * 2);
   ctx.fillStyle = color;
   ctx.fill();
   ctx.strokeStyle = markInk;
@@ -337,9 +335,7 @@ function drawToken(
     ctx.save();
     ctx.rotate((token.facing * Math.PI) / 180);
     ctx.beginPath();
-    ctx.moveTo(tokenRadius + 11, 0);
-    ctx.lineTo(tokenRadius + 1, -6.5);
-    ctx.lineTo(tokenRadius + 1, 6.5);
+    for (const { x: cornerX, y: cornerY } of facingArrow) ctx.lineTo(cornerX, cornerY);
     ctx.closePath();
     ctx.fillStyle = selected ? accent : '#f2ead8';
     ctx.fill();
@@ -355,7 +351,7 @@ function drawToken(
       const width = tokenRadius * 2;
       // Close to the token; further out when its ring or the arrowhead of its facing is there.
       const ringed = token.targeted || token.turn;
-      const place = turnedFrom(token.facing, -90) < 40 ? 'arrow' : ringed ? 'ring' : 'near';
+      const place = turnedFromUp(token.facing) < 40 ? 'arrow' : ringed ? 'ring' : 'near';
       const top = -(tokenRadius + healthBarOffset[place]);
       ctx.beginPath();
       ctx.roundRect(-width / 2 - 1, top - 1, width + 2, 7, 3);
@@ -370,9 +366,9 @@ function drawToken(
     }
     if (token.actions) {
       const { icons: marks, more = 0, alert, summary } = token.actions;
-      // A row to the right of the token, against its edge; further out when the arrowhead of its facing is there.
+      // A row to the right of the token, against its edge; further out only as the arrowhead of its facing needs.
       ctx.save();
-      ctx.translate(tokenRadius + (turnedFrom(token.facing, 0) < 40 ? 25 : 15), 0);
+      ctx.translate(actionIconX(token.facing), 0);
       if (marks.length === 0) {
         if (alert) drawActionIcon(ctx, icons?.get(alert.icon), alert.color);
       } else if (scale < actionIconsScale) {
@@ -390,7 +386,7 @@ function drawToken(
         }
         if (more > 0) {
           ctx.beginPath();
-          ctx.arc(0, 0, actionIconSize / 2 + 2, 0, Math.PI * 2);
+          ctx.arc(0, 0, actionDiscRadius, 0, Math.PI * 2);
           ctx.fillStyle = '#ece9da';
           ctx.fill();
           ctx.strokeStyle = markInk;
