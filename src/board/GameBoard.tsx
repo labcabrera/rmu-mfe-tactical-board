@@ -238,6 +238,16 @@ function drawActionIcon(ctx: CanvasRenderingContext2D, shape: Path2D | undefined
   ctx.restore();
 }
 
+/** The edge of a movement area, with a dark outline so that it is seen over any token. */
+function strokeArea(ctx: CanvasRenderingContext2D, scale: number) {
+  ctx.lineWidth = 4 / scale;
+  ctx.strokeStyle = '#101410';
+  ctx.stroke();
+  ctx.lineWidth = 2 / scale;
+  ctx.strokeStyle = accent;
+  ctx.stroke();
+}
+
 function drawToken(
   ctx: CanvasRenderingContext2D,
   token: Token,
@@ -672,6 +682,33 @@ export function GameBoard({
       ctx.restore();
     }
 
+    const shown = (token: Token) =>
+      moveDrag && !editor && token.id === moveDrag.tokenId ? { ...token, position: moveDrag.position } : token;
+    for (const token of tokens) {
+      if (token !== selected)
+        drawToken(
+          ctx,
+          shown(token),
+          token.imageUrl ? images.get(token.imageUrl) : undefined,
+          false,
+          board,
+          scale,
+          icons,
+          !!selected && !editor
+        );
+    }
+    if (selected)
+      drawToken(
+        ctx,
+        shown(selected),
+        selected.imageUrl ? images.get(selected.imageUrl) : undefined,
+        true,
+        board,
+        scale,
+        icons
+      );
+
+    // The areas of a movement go over the tokens: a short one would be hidden under its own.
     if (selected && movementRange !== undefined) {
       const sourceX = selected.position.x * pixelsPerFoot;
       const sourceY = selected.position.y * pixelsPerFoot;
@@ -686,7 +723,7 @@ export function GameBoard({
       ctx.beginPath();
       ctx.arc(sourceX, sourceY, tokenRadius + movementRange * pixelsPerFoot, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
+      strokeArea(ctx, scale);
 
       if (destination) {
         const endpoint = reachableDestination(selected.position, destination, movementRange);
@@ -727,7 +764,7 @@ export function GameBoard({
         ctx.beginPath();
         ctx.arc(centerX, centerY, move.distance * pixelsPerFoot, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
+        strokeArea(ctx, scale);
         ctx.setLineDash([]);
         if (moveDrag?.tokenId === move.tokenId) {
           const endX = moveDrag.position.x * pixelsPerFoot;
@@ -756,32 +793,6 @@ export function GameBoard({
       }
       ctx.restore();
     }
-
-    const shown = (token: Token) =>
-      moveDrag && !editor && token.id === moveDrag.tokenId ? { ...token, position: moveDrag.position } : token;
-    for (const token of tokens) {
-      if (token !== selected)
-        drawToken(
-          ctx,
-          shown(token),
-          token.imageUrl ? images.get(token.imageUrl) : undefined,
-          false,
-          board,
-          scale,
-          icons,
-          !!selected && !editor
-        );
-    }
-    if (selected)
-      drawToken(
-        ctx,
-        shown(selected),
-        selected.imageUrl ? images.get(selected.imageUrl) : undefined,
-        true,
-        board,
-        scale,
-        icons
-      );
   }, [
     icons,
     moves,

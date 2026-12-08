@@ -13,3 +13,12 @@ While a token is selected and the layout is not being edited, the board SHALL dr
 
 - **WHEN** the user clicks on empty ground
 - **THEN** every token is drawn in its colors again.
+
+### Requirement: Movement area over the tokens
+
+The board SHALL draw the area where a moving token can be placed over every token, so that an area smaller than the token is seen.
+
+#### Scenario: Short movement
+
+- **WHEN** a resolved movement covers less than the radius of its token and waits to be placed
+- **THEN** its area is seen over the token.

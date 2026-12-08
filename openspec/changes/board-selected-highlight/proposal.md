@@ -7,6 +7,7 @@ With many tokens on the map, the accent edge of the selected one is not enough t
 - While a token is selected, the others are drawn in gray and darker. Their edge, in the color of the side, their name, health bar and action icons are dimmed; the rings of the targets and of the turn are not.
 - The health bar sits closer to its token, and the action icons a little further from it.
 - It does not apply while the layout is being edited.
+- The area of a movement being placed is drawn over the tokens: at a creep it is smaller than the token and was hidden under it.
 
 ## Impact
 
