@@ -239,7 +239,8 @@ function drawToken(
   selected: boolean,
   board: BoardDimensions,
   scale = 1,
-  icons?: ReadonlyMap<string, Path2D>
+  icons?: ReadonlyMap<string, Path2D>,
+  muted = false
 ) {
   const mapWidth = board.width * pixelsPerFoot;
   const mapHeight = board.height * pixelsPerFoot;
@@ -278,9 +279,19 @@ function drawToken(
     ctx.textBaseline = 'middle';
     ctx.fillText(tokenInitials(token.name), 0, 0);
   }
+  if (muted) {
+    // Another token is selected: this one goes gray and darker. Blended, since Safari has no `ctx.filter`.
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'saturation';
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(-tokenRadius, -tokenRadius, tokenRadius * 2, tokenRadius * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#3a3d3a73';
+    ctx.fillRect(-tokenRadius, -tokenRadius, tokenRadius * 2, tokenRadius * 2);
+  }
   ctx.restore();
-  // An image hides the color of the side: the edge of the token carries it.
-  const pictured = !!image?.complete && image.naturalWidth > 0;
+  // An image, or the gray of a muted token, hides the color of the side: the edge of the token carries it.
+  const pictured = muted || (!!image?.complete && image.naturalWidth > 0);
   ctx.strokeStyle = selected ? accent : pictured ? (token.color ?? '#c8c4ac') : '#c8c4ac';
   ctx.lineWidth = selected ? 4 : pictured ? 3 : 2;
   ctx.stroke();
@@ -743,7 +754,8 @@ export function GameBoard({
           false,
           board,
           scale,
-          icons
+          icons,
+          !!selected && !editor
         );
     }
     if (selected)

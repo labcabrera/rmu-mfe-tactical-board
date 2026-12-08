@@ -1,0 +1,2 @@
+- [x] 1.1 Draw the tokens that are not selected in gray.
+- [x] 1.2 Check the board in the browser with and without a selected token.
