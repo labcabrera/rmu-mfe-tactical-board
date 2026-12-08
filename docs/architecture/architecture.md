@@ -39,7 +39,6 @@ Inside the remote the code is organized by concern, one folder of `src/` each:
 | `src/api/` | Client and types of rmu-api-tactical-board. |
 | `src/types/remotes.d.ts` | Contract of the module consumed from rmu-mfe-tactical. |
 | `prototype/` | Standalone demo: mock game client, simulated round and movement. |
-| `openspec/` | Specifications of the board and the prototype, and the changes that produced them. |
 
 UI components, the HTTP client, the reader of the event streams, access to the other APIs and translations come from rmu-react-shared-lib. That library is not published to a registry: `package.json` takes it from the sibling checkout, and it is compiled into the bundle of this remote.
 
@@ -99,4 +98,4 @@ Source: [c4-component.puml](../diagrams/c4-component.puml).
 
 ## Related decisions
 
-How the frontends of RMU Engine are split and served is described in `docs/architecture/frontends.adoc` of rmu-platform. The project has no architectural decision records under `docs/adr/`. Its interface and technology decisions are recorded with the OpenSpec workflow: the current specifications are in `openspec/specs/` and each change, with its proposal and design, in `openspec/changes/`. `AGENTS.md` describes that workflow.
+How the frontends of RMU Engine are split and served is described in `docs/architecture/frontends.adoc` of rmu-platform. The project has no architectural decision records under `docs/adr/`. Its interface and technology decisions are recorded in the specs of the RMU Engine workspace.

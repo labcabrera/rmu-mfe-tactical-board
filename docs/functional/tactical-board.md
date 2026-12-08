@@ -37,7 +37,7 @@ The view options are kept in the browser, so each user sees the map as they left
 
 | Option | What it draws | On by default |
 | --- | --- | --- |
-| Engagement | The engagement zone of each actor. | Yes |
+| Engagement | The engagement zone of each actor, or only the one of the selected actor. | Yes |
 | Paces | How far the selected actor gets in a phase at each pace. | Yes |
 | Weapon ranges | The range bands of the ranged weapon of the selected actor. | Yes |
 | Paths | The movements of the round. | Yes |
@@ -66,6 +66,8 @@ A token shows, besides its name and color:
 - That its actor is dead or unconscious. Such an actor has no health bar and no engagement zone.
 - Its action marks, in the action phases of a game in progress. To the right of the token there is one icon for each action its actor has declared in the round: the icon of the action type on a disc of the color of its state. Orange is declared, green is ready, grey is resolved and red is failed. An actor that can act and has declared nothing gets a warning mark. Free movements have no icon. Zoomed out, the row becomes one mark. The pointer over the token lists the actions.
 
+While a token is selected, the others are drawn in gray and dimmed, except for their rings.
+
 With a facing, the engagement zone shows the front, which is half the circle, the two flanks of 60 degrees in amber, and the rear of 60 degrees in red. The range bands of a ranged weapon each show their modifier to the attack. With a facing they cover only the front half of the actor.
 
 ## Action bar
@@ -88,7 +90,7 @@ The placement rules are in `timelinePlacement` of `src/actions/action-stack.ts` 
 
 1. A movement is declared from the action bar, like any other action, without saying where it goes.
 2. It is resolved in the dialog of the combat dashboard, which gives the distance the actor covers.
-3. The board selects the actor and draws a circle of that distance around its token. The token is dragged to where the movement ends, inside the circle.
+3. The board selects the actor and draws a circle of that distance around its token. The token is dragged to where the movement ends, inside the circle. Its engagement zone follows it, so that the user sees which enemies it would reach from there.
 4. The movement is drawn as a path. Removing it takes the token back.
 
 An actor moves once in a phase, with a normal or a free movement, and cannot declare another while one is waiting to be resolved or placed. The pace circles around the selected actor are a guide, computed from its base movement rate: the distance of a movement is always the one rmu-api-tactical gives.
