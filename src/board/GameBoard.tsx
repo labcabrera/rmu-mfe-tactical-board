@@ -140,7 +140,13 @@ const actionIconsScale = 0.8;
 const actionIconSize = 14;
 const actionIconStep = 19;
 const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
-const healthBarOffset = 18;
+const healthBarOffset = { near: 10, ring: 15, arrow: 18 };
+/** How much of their color the edge and the marks of a token keep while another one is selected. */
+const mutedAlpha = 0.55;
+
+/** Degrees between where a token faces and a direction; 180 when it faces nowhere. */
+const turnedFrom = (facing: number | undefined, direction: number) =>
+  facing === undefined ? 180 : Math.abs(((((facing - direction) % 360) + 540) % 360) - 180);
 // The zone an actor threatens is a faint wash of its own color: its flanks a little stronger, its rear the strongest.
 const engagementAlpha = { front: 0.07, flank: 0.13, rear: 0.2 };
 const attackColor = '#e5484d';
@@ -286,7 +292,7 @@ function drawToken(
     ctx.fillStyle = '#808080';
     ctx.fillRect(-tokenRadius, -tokenRadius, tokenRadius * 2, tokenRadius * 2);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#3a3d3a73';
+    ctx.fillStyle = '#262926a6';
     ctx.fillRect(-tokenRadius, -tokenRadius, tokenRadius * 2, tokenRadius * 2);
   }
   ctx.restore();
@@ -294,7 +300,12 @@ function drawToken(
   const pictured = muted || (!!image?.complete && image.naturalWidth > 0);
   ctx.strokeStyle = selected ? accent : pictured ? (token.color ?? '#c8c4ac') : '#c8c4ac';
   ctx.lineWidth = selected ? 4 : pictured ? 3 : 2;
+  const alpha = ctx.globalAlpha;
+  const markAlpha = muted ? Math.min(alpha, mutedAlpha) : alpha;
+  ctx.globalAlpha = markAlpha;
   ctx.stroke();
+  // The rings of the targets and of the turn keep their color.
+  ctx.globalAlpha = alpha;
   if (token.targeted) {
     ctx.beginPath();
     ctx.arc(0, 0, tokenRadius + 6, 0, Math.PI * 2);
@@ -310,6 +321,7 @@ function drawToken(
     ctx.stroke();
   }
 
+  ctx.globalAlpha = markAlpha;
   if (token.facing !== undefined) {
     // An arrowhead on the edge of the token, pointing where its actor faces.
     ctx.save();
@@ -331,7 +343,10 @@ function drawToken(
   if (scale >= 0.45) {
     if (token.health) {
       const width = tokenRadius * 2;
-      const top = -(tokenRadius + healthBarOffset);
+      // Close to the token; further out when its ring or the arrowhead of its facing is there.
+      const ringed = token.targeted || token.turn;
+      const place = turnedFrom(token.facing, -90) < 40 ? 'arrow' : ringed ? 'ring' : 'near';
+      const top = -(tokenRadius + healthBarOffset[place]);
       ctx.beginPath();
       ctx.roundRect(-width / 2 - 1, top - 1, width + 2, 7, 3);
       ctx.fillStyle = '#10151a';
@@ -346,9 +361,8 @@ function drawToken(
     if (token.actions) {
       const { icons: marks, more = 0, alert, summary } = token.actions;
       // A row to the right of the token, against its edge; further out when the arrowhead of its facing is there.
-      const turned = token.facing === undefined ? 180 : Math.abs((((token.facing % 360) + 540) % 360) - 180);
       ctx.save();
-      ctx.translate(tokenRadius + (turned < 40 ? 22 : 11), 0);
+      ctx.translate(tokenRadius + (turnedFrom(token.facing, 0) < 40 ? 25 : 15), 0);
       if (marks.length === 0) {
         if (alert) drawActionIcon(ctx, icons?.get(alert.icon), alert.color);
       } else if (scale < actionIconsScale) {

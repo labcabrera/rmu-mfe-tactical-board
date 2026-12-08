@@ -2,7 +2,7 @@
 
 ### Requirement: Selected token stands out
 
-While a token is selected and the layout is not being edited, the board SHALL draw the portraits of the other tokens in gray. Their edges SHALL keep the color of their side, and their rings, health bars and action icons SHALL keep their colors.
+While a token is selected and the layout is not being edited, the board SHALL draw the portraits of the other tokens in gray. Their edges, in the color of their side, their names, health bars and action icons SHALL be dimmed, and the rings of the targets and of the turn SHALL keep their color.
 
 #### Scenario: A token is selected
 
