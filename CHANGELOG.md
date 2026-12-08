@@ -1,3 +1,14 @@
+# [0.2.0](https://github.com/labcabrera/rmu-mfe-tactical-board/compare/0.1.0...0.2.0) (2026-12-08)
+
+
+### Features
+
+* action icons of a token fitted to the arrow of its facing ([0144169](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/01441696f3e9289ceae220daeecba2dee2853f6f))
+* gray out the other tokens while one is selected ([b81bc50](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/b81bc507141b69f532d970cfbaed743ec8d979b3))
+* movement areas over the tokens ([77d1343](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/77d13437475210197d8d29dd085e77334622572b))
+* only the melee zone of the selected token, following it while it moves ([00252a7](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/00252a7f5b2bd67c43f90941a5ffefbd7756518d))
+* stronger gray of the other tokens and marks closer to their place ([b92be00](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/b92be00a0422af608bb61df5049c41c010399f4c))
+
 # [0.1.0](https://github.com/labcabrera/rmu-mfe-tactical-board/compare/0.0.0...0.1.0) (2026-12-07)
 
 
