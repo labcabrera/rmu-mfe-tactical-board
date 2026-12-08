@@ -237,12 +237,12 @@ function drawActionIcon(ctx: CanvasRenderingContext2D, shape: Path2D | undefined
 }
 
 /** The edge of a movement area, with a dark outline so that it is seen over any token. */
-function strokeArea(ctx: CanvasRenderingContext2D, scale: number) {
+function strokeArea(ctx: CanvasRenderingContext2D, scale: number, color = accent) {
   ctx.lineWidth = 4 / scale;
   ctx.strokeStyle = '#101410';
   ctx.stroke();
   ctx.lineWidth = 2 / scale;
-  ctx.strokeStyle = accent;
+  ctx.strokeStyle = color;
   ctx.stroke();
 }
 
@@ -526,13 +526,17 @@ export function GameBoard({
     ctx.rect(0, 0, mapWidth, mapHeight);
     ctx.clip();
     for (const item of scenery) drawScenery(ctx, item, item.id === selectedSceneryId, scale);
-    // The zone each actor threatens, under the paths and the tokens.
-    if (tokens.some((token) => token.engagement)) {
+    const shown = (token: Token) =>
+      moveDrag && !editor && token.id === moveDrag.tokenId ? { ...token, position: moveDrag.position } : token;
+    // The zone each actor threatens, under the paths and the tokens: only the one of the selected token when there is
+    // one, where it is being dragged.
+    const zones = (selected ? [shown(selected)] : tokens).filter((token) => token.engagement);
+    if (zones.length > 0) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, mapWidth, mapHeight);
       ctx.clip();
-      for (const token of tokens) {
+      for (const token of zones) {
         if (!token.engagement) continue;
         const centerX = token.position.x * pixelsPerFoot;
         const centerY = token.position.y * pixelsPerFoot;
@@ -678,8 +682,6 @@ export function GameBoard({
       ctx.restore();
     }
 
-    const shown = (token: Token) =>
-      moveDrag && !editor && token.id === moveDrag.tokenId ? { ...token, position: moveDrag.position } : token;
     for (const token of tokens) {
       if (token !== selected)
         drawToken(
@@ -765,6 +767,13 @@ export function GameBoard({
         if (moveDrag?.tokenId === move.tokenId) {
           const endX = moveDrag.position.x * pixelsPerFoot;
           const endY = moveDrag.position.y * pixelsPerFoot;
+          if (token.engagement) {
+            // Where its melee attacks would reach from there, to stop within reach of an enemy or out of it.
+            ctx.beginPath();
+            ctx.arc(endX, endY, tokenRadius + token.engagement * pixelsPerFoot, 0, Math.PI * 2);
+            strokeArea(ctx, scale, attackColor);
+            ctx.strokeStyle = accent;
+          }
           ctx.setLineDash([8 / scale, 6 / scale]);
           ctx.beginPath();
           ctx.moveTo(centerX, centerY);
