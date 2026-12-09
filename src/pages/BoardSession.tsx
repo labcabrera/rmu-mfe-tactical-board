@@ -6,6 +6,7 @@ import BoltIcon from '@mui/icons-material/Bolt';
 import DirectionsRunIcon from '@mui/icons-material/DirectionsRun';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import GpsFixedIcon from '@mui/icons-material/GpsFixed';
+import HealingIcon from '@mui/icons-material/Healing';
 import LabelIcon from '@mui/icons-material/Label';
 import PortraitIcon from '@mui/icons-material/Portrait';
 import TimelineIcon from '@mui/icons-material/Timeline';
@@ -33,6 +34,7 @@ import {
   useNotify,
   worstLiveStatus,
   type GameNotice,
+  normalizeEffectStatus,
 } from '@labcabrera-rmu/rmu-react-shared-lib';
 import ActionBar from '../actions/ActionBar';
 import ActionIconShapes, { alertIcon } from '../actions/ActionIconShapes';
@@ -56,6 +58,7 @@ import {
 } from '../board/boardScenery';
 import { actorColors } from '../board/deployment';
 import { clampToBoard, facingTowards, type BoardDimensions, type Point } from '../board/geometry';
+import { tokenEffect } from '../board/tokenEffects';
 import RemoteBoardCombat from '../combat/RemoteBoardCombat';
 import { actorAt, attackLines, distancesFrom, isActionClosed, isAttack } from '../combat/combat';
 import { useBoardText } from '../i18n';
@@ -149,6 +152,7 @@ const namesKey = 'rmu.tactical-board.names';
 const markColors = { declared: '#ff9130', ready: '#4cd964', resolved: '#9aa3ad', failed: '#ff5c50', none: '#ece9da' };
 const actionMarkersKey = 'rmu.tactical-board.action-markers';
 const healthKey = 'rmu.tactical-board.health';
+const effectsKey = 'rmu.tactical-board.effects';
 const weaponRangesKey = 'rmu.tactical-board.weapon-ranges';
 
 /** Green for a band that helps the shot, pale for a neutral one, from amber to red as it hinders. */
@@ -239,6 +243,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
   const [showNames, setShowNames] = useState(() => readFlag(namesKey, true));
   const [showActionMarkers, setShowActionMarkers] = useState(() => readFlag(actionMarkersKey, true));
   const [showHealth, setShowHealth] = useState(() => readFlag(healthKey, true));
+  const [showEffects, setShowEffects] = useState(() => readFlag(effectsKey, true));
   const [showWeaponRanges, setShowWeaponRanges] = useState(() => readFlag(weaponRangesKey, true));
   const boardRef = useRef(board);
   boardRef.current = board;
@@ -358,6 +363,29 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
     () => new Map(roundActors.map((actor) => [actor.actorId, health(actor.hp)])),
     [roundActors]
   );
+  // The gravest effect of each actor, marked on its token, and all of them as text for its tooltip.
+  const effectsByActor = useMemo(
+    () =>
+      new Map(
+        roundActors.map((actor) => {
+          const penalty = (actor.penalties ?? []).reduce((sum, { value }) => sum + value, 0);
+          const lines = actor.effects
+            .filter((effect) => effect.status !== 'penalty' || effect.value)
+            .map((effect) =>
+              [
+                commonText(normalizeEffectStatus(effect.status)),
+                effect.value && (effect.status === 'grappled' ? `${effect.value} %` : effect.value),
+                effect.rounds && commonText('rounds-short', { count: effect.rounds }),
+              ]
+                .filter(Boolean)
+                .join(' ')
+            );
+          if (penalty) lines.push(`${commonText('penalty')} ${penalty}`);
+          return [actor.actorId, { mark: isDown(actor) ? undefined : tokenEffect(actor.effects), lines }] as const;
+        })
+      ),
+    [roundActors, commonText]
+  );
   const imagePaths = useMemo(() => new Map(roundActors.map((actor) => [actor.actorId, actor.imageUrl])), [roundActors]);
   const downActors = useMemo(() => new Set(roundActors.filter(isDown).map((actor) => actor.actorId)), [roundActors]);
   // The targets of the open attacks of the selected actor get a ring.
@@ -460,7 +488,15 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 // A dead or unconscious actor has no health bar: it is out of the fight.
                 health: !editing && showHealth && !downActors.has(actor.id) ? healthByActor.get(actor.id) : undefined,
                 actions: !editing && showActionMarkers ? tokenActions.get(actor.id)?.actions : undefined,
-                tip: !editing && showActionMarkers ? tokenActions.get(actor.id)?.tip : undefined,
+                effect: !editing && showEffects ? effectsByActor.get(actor.id)?.mark : undefined,
+                tip: editing
+                  ? undefined
+                  : [
+                      ...(showEffects ? (effectsByActor.get(actor.id)?.lines ?? []) : []),
+                      ...(showActionMarkers ? [tokenActions.get(actor.id)?.tip] : []),
+                    ]
+                      .filter(Boolean)
+                      .join('\n'),
                 turn: !editing && declarations?.get(actor.id) === 'turn',
                 down: downActors.has(actor.id),
                 targeted: !editing && targetedActors.has(actor.id),
@@ -484,6 +520,8 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       tokenActions,
       showHealth,
       healthByActor,
+      showEffects,
+      effectsByActor,
       showActionMarkers,
       downActors,
       targetedActors,
@@ -657,6 +695,7 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       setShowActionMarkers
     ),
     viewOption('health', 'health', <FavoriteIcon fontSize="small" />, showHealth, healthKey, setShowHealth),
+    viewOption('effects', 'effects', <HealingIcon fontSize="small" />, showEffects, effectsKey, setShowEffects),
   ];
 
   /** Opens an action in the dialog of the dashboard; an attack goes with the distances the board measures. */

@@ -31,6 +31,7 @@ import {
   type BoardDimensions,
   type Point,
 } from './geometry';
+import { effectDiscRadius, effectPosition, type TokenEffect } from './tokenEffects';
 import { actionDiscRadius, actionIconSize, actionIconX, facingArrow, tokenRadius } from './tokenMarks';
 
 /** A token on the board: an actor of the game at a position, in feet. */
@@ -67,6 +68,8 @@ export type BoardToken = {
   facing?: number;
   /** Health bar over the token: how full it is (0 to 1) and its color. */
   health?: { ratio: number; level: 'good' | 'hurt' | 'critical' };
+  /** The gravest effect of its actor: a small mark on the edge of the token. */
+  effect?: TokenEffect;
   /** Reach of its melee attacks, in feet: a shaded zone around the token. */
   engagement?: number;
 };
@@ -141,6 +144,8 @@ const healthColors = { good: '#3fb950', hurt: '#e3b341', critical: '#e5484d' };
 const healthBarOffset = { near: 10, ring: 15, arrow: 18 };
 /** How much of their color the edge and the marks of a token keep while another one is selected. */
 const mutedAlpha = 0.55;
+/** Effects keep more of it: who is stunned matters when choosing a target. */
+const mutedEffectAlpha = 0.8;
 
 /** Degrees between where a token faces and straight up; 180 when it faces nowhere. */
 const turnedFromUp = (facing: number | undefined) =>
@@ -233,6 +238,48 @@ function drawActionIcon(ctx: CanvasRenderingContext2D, shape: Path2D | undefined
   ctx.translate(-12, -12);
   ctx.fillStyle = markInk;
   ctx.fill(shape);
+  ctx.restore();
+}
+
+const effectShapes = new Map<string, Path2D>();
+function effectShape(shape: string): Path2D {
+  let path = effectShapes.get(shape);
+  if (!path) effectShapes.set(shape, (path = new Path2D(shape)));
+  return path;
+}
+
+/**
+ * The effect of a token on its edge: a shape on a dark disc, unlike the actions, which are dark on a disc of color. A
+ * pale dot on it says there are more effects. Small on screen it is a dot of its color.
+ */
+function drawTokenEffect(ctx: CanvasRenderingContext2D, token: Token, scale: number, muted = false) {
+  if (!token.effect || scale < 0.45) return;
+  const { shape, color, more } = token.effect;
+  const { x, y } = effectPosition(token.facing);
+  ctx.save();
+  ctx.translate(token.position.x * pixelsPerFoot + x, token.position.y * pixelsPerFoot + y);
+  if (muted) ctx.globalAlpha = mutedEffectAlpha;
+  const small = scale < actionIconsScale;
+  ctx.beginPath();
+  ctx.arc(0, 0, small ? 6 : effectDiscRadius, 0, Math.PI * 2);
+  ctx.fillStyle = small ? color : markInk;
+  ctx.fill();
+  ctx.strokeStyle = small ? markInk : color;
+  ctx.lineWidth = small ? 2 : 1.6;
+  ctx.stroke();
+  if (!small) {
+    ctx.fillStyle = color;
+    ctx.fill(effectShape(shape), 'evenodd');
+    if (more) {
+      ctx.beginPath();
+      ctx.arc(-7, -5, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#f2ead8';
+      ctx.fill();
+      ctx.strokeStyle = markInk;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
@@ -695,7 +742,11 @@ export function GameBoard({
           !!selected && !editor
         );
     }
-    if (selected)
+    // Over every token, so that in a melee a neighbour does not hide them.
+    for (const token of tokens) {
+      if (token !== selected) drawTokenEffect(ctx, shown(token), scale, !!selected && !editor);
+    }
+    if (selected) {
       drawToken(
         ctx,
         shown(selected),
@@ -705,6 +756,8 @@ export function GameBoard({
         scale,
         icons
       );
+      drawTokenEffect(ctx, shown(selected), scale);
+    }
 
     // The areas of a movement go over the tokens: a short one would be hidden under its own.
     if (selected && movementRange !== undefined) {
