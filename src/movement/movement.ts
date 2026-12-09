@@ -40,6 +40,10 @@ export function movementEntries(actions: MovementAction[], movements: BoardMovem
     });
 }
 
+/** The last movement of the actor whose token was placed: the only one that can be taken back. */
+export const lastPlacedMovement = (entries: MovementEntry[], actorId: string): MovementEntry | undefined =>
+  entries.filter(({ action, state }) => action.actorId === actorId && state === 'placed').pop();
+
 /** Table 5-3 of the rules: base movement rates covered in a round at each pace. A phase is a quarter of a round. */
 const pacesPerRound = { creep: 0.5, walk: 1, jog: 2, run: 3, sprint: 4, dash: 5 } as const;
 export type Pace = keyof typeof pacesPerRound;

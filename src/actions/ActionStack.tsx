@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import PushPinIcon from '@mui/icons-material/PushPinOutlined';
+import UndoIcon from '@mui/icons-material/Undo';
 import { alpha, Box, ButtonBase, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import {
   ActionStateMarker,
@@ -33,10 +35,16 @@ interface Props {
   actorNames: ReadonlyMap<string, string>;
   /** Resolved movements whose token has not been dragged yet: action id → feet it can go. */
   toMove: ReadonlyMap<string, number>;
+  /** Whether a resolved movement can end with the token where it is. */
+  canStay: boolean;
+  /** The placed movement that can be taken back, if any. */
+  undoable?: string;
   /** Whether the user acts in the game: only then can an action be deleted. */
   canDelete: boolean;
   busy: boolean;
   onDelete(action: RoundAction): void;
+  onStay(action: RoundAction): void;
+  onUndo(action: RoundAction): void;
   /** Opens the action in its dialog. */
   onOpen(action: RoundAction): void;
 }
@@ -48,7 +56,8 @@ const rowHeight = 32;
  * upwards (workspace specs 112 and 114). It is the phase timeline of the combat dashboard: one column per phase, and
  * each action a rectangle from the phase it was declared in to the phase it ended in, with the color and icon of its
  * type, its name, its action points and its state, and the result once it is over. A rectangle opens its action in the
- * dialog of the dashboard; one that is still open can be deleted from here, after confirming.
+ * dialog of the dashboard; one that is still open can be deleted from here, after confirming. A resolved
+ * movement can end where its token is, and the last placed one can be taken back.
  */
 const ActionStack = ({
   actorName,
@@ -57,9 +66,13 @@ const ActionStack = ({
   currentPhase,
   actorNames,
   toMove,
+  canStay,
+  undoable,
   canDelete,
   busy,
   onDelete,
+  onStay,
+  onUndo,
   onOpen,
 }: Props) => {
   const t = useBoardText();
@@ -112,6 +125,16 @@ const ActionStack = ({
         return `${result.percent}%`;
     }
   };
+
+  const iconButton = (title: string, name: string, icon: ReactNode, onClick: () => void) => (
+    <Tooltip title={title}>
+      <span style={{ display: 'flex', alignItems: 'center' }}>
+        <IconButton size="small" aria-label={name} disabled={busy} onClick={onClick} sx={{ p: 0.25 }}>
+          {icon}
+        </IconButton>
+      </span>
+    </Tooltip>
+  );
 
   const { placement, rows } = timelinePlacement(actions, phases, currentPhase);
   const columns = Array.from({ length: phases }, (_, index) => index + 1);
@@ -202,6 +225,8 @@ const ActionStack = ({
           const result = pending !== undefined ? undefined : resultText(stackActionResult(action));
           const stateName = t(`board-bar-state-${state}`);
           const wide = end > start;
+          const stays = canStay && pending !== undefined;
+          const undoes = undoable === action.id;
           return (
             <Box
               key={action.id}
@@ -261,8 +286,8 @@ const ActionStack = ({
                     sx={{ fontWeight: 600, flex: 1, minWidth: 0, textAlign: 'left' }}
                     noWrap
                   >
-                    {/* In one column a free action only says it is free: its icon tells the type. */}
-                    {!wide && action.freeAction ? t('board-action-free') : name}
+                    {/* In one column a free action only says it is free: its icon tells the type. With a button there is no room. */}
+                    {!wide && (stays || undoes) ? '' : !wide && action.freeAction ? t('board-action-free') : name}
                   </Typography>
                   {ap && wide && (
                     <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, fontWeight: 600 }} noWrap>
@@ -279,21 +304,28 @@ const ActionStack = ({
                   </Stack>
                 </ButtonBase>
               </Tooltip>
-              {canDelete && !done && (
-                <Tooltip title={t('board-stack-delete')}>
-                  <span style={{ display: 'flex', alignItems: 'center' }}>
-                    <IconButton
-                      size="small"
-                      aria-label={t('board-stack-delete-named', { action: name })}
-                      disabled={busy}
-                      onClick={() => setDeleting(action)}
-                      sx={{ p: 0.25 }}
-                    >
-                      <DeleteOutlineIcon fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              )}
+              {stays &&
+                iconButton(
+                  t('board-move-stay'),
+                  `${t('board-move-stay')}: ${name}`,
+                  <PushPinIcon fontSize="small" />,
+                  () => onStay(action)
+                )}
+              {undoes &&
+                iconButton(
+                  t('board-move-undo'),
+                  `${t('board-move-undo')}: ${name}`,
+                  <UndoIcon fontSize="small" />,
+                  () => onUndo(action)
+                )}
+              {canDelete &&
+                !done &&
+                iconButton(
+                  t('board-stack-delete'),
+                  t('board-stack-delete-named', { action: name }),
+                  <DeleteOutlineIcon fontSize="small" />,
+                  () => setDeleting(action)
+                )}
             </Box>
           );
         })}
