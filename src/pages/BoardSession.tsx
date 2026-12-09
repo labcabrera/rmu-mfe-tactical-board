@@ -11,6 +11,7 @@ import PortraitIcon from '@mui/icons-material/Portrait';
 import TimelineIcon from '@mui/icons-material/Timeline';
 import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import {
+  Alert,
   Box,
   Button,
   ButtonBase,
@@ -59,9 +60,9 @@ import RemoteBoardCombat from '../combat/RemoteBoardCombat';
 import { actorAt, attackLines, distancesFrom, isActionClosed, isAttack } from '../combat/combat';
 import { useBoardText } from '../i18n';
 import { boardEventsUrl, gameEventsUrl, reloadFor, useMemberNames } from '../live/live-updates';
-import MovementPanel, { type PickRequest } from '../movement/MovementPanel';
 import { endBoardMovement, removeBoardMovement, setActorFacing } from '../movement/board-movement.api';
-import { canDeclareMovement, feet, movementEntries, paceRanges } from '../movement/movement';
+import { canDeclareMovement, feet, lastPlacedMovement, movementEntries, paceRanges } from '../movement/movement';
+import type { PickRequest } from '../movement/pick';
 import { declareMovement } from '../movement/tactical.api';
 import {
   health,
@@ -807,6 +808,19 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
       onRefresh(true);
     });
 
+  /** Ends a resolved movement with its token where it is. */
+  const stayInPlace = (action: RoundAction) =>
+    runBar(async () => {
+      const position = layout.positions[action.actorId];
+      if (!position) return;
+      const target = { actorId: action.actorId, round: game.round };
+      onBoard(await endBoardMovement(game.id, action.id, target, position, authRef.current));
+    });
+
+  /** Takes the token back to where a placed movement started; the movement waits to be placed again. */
+  const undoMovement = (action: RoundAction) =>
+    runBar(async () => onBoard(await removeBoardMovement(game.id, action.id, authRef.current)));
+
   function cancelPick() {
     const cancelled = pick;
     setPick(null);
@@ -1214,9 +1228,13 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
                 currentPhase={phaseNumber}
                 actorNames={actorNames}
                 toMove={toMove}
+                canStay={canAct && !!layout.positions[selectedActor.id]}
+                undoable={canAct ? lastPlacedMovement(entries, selectedActor.id)?.action.id : undefined}
                 canDelete={canAct && game.status === 'in_progress' && !combatUnavailable}
                 busy={barBusy || !!pick}
                 onDelete={(action) => void deleteAction(action)}
+                onStay={(action) => void stayInPlace(action)}
+                onUndo={(action) => void undoMovement(action)}
                 onOpen={(action) => openActionById(action.id)}
               />
             )}
@@ -1346,22 +1364,17 @@ const BoardSession = ({ game, board, sides, canEdit, onBack, onRefresh, onSaved,
             </>
           ) : (
             <>
-              {selectedActor && (
-                <MovementPanel
-                  key={selectedActor.id}
-                  game={game}
-                  actor={selectedActor}
-                  position={layout.positions[selectedActor.id]}
-                  entries={entries.filter((entry) => entry.action.actorId === selectedActor.id)}
-                  bmr={rates.get(selectedActor.id)}
-                  canAct={canAct}
-                  picking={!!pick}
-                  onOpenAction={openActionById}
-                  combatUnavailable={combatUnavailable}
-                  onBoard={onBoard}
-                  pacesShown={showPaces}
-                  onOpenDashboard={onBack}
-                />
+              {combatUnavailable && (
+                <Alert
+                  severity="warning"
+                  action={
+                    <Button color="inherit" onClick={onBack}>
+                      {t('board-back-to-game')}
+                    </Button>
+                  }
+                >
+                  {t('board-move-form-unavailable')}
+                </Alert>
               )}
               {toPlace.length > 0 && (
                 <Paper component="section" variant="outlined" aria-labelledby="board-to-place" sx={{ p: 2 }}>

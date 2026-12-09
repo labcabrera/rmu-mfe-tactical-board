@@ -31,7 +31,7 @@ A user who does not manage the game and opens a game without a board is told tha
 | Map | The canvas. It is moved by dragging, and zoomed with the wheel or with its two buttons. |
 | View bar | Icon toggles over the upper left corner of the map, one for each thing the map can draw. |
 | Lower edge of the map | For the selected actor: its actions of the round on the left, its action bar in the centre and its effects and penalties on the right. |
-| Side panel | The movement of the selected actor, the actors with a movement to place, the actors on the board and the actors that are not on it. |
+| Side panel | The actors with a movement to place, the actors on the board and the actors that are not on it. |
 
 The view options are kept in the browser, so each user sees the map as they left it:
 
@@ -84,6 +84,8 @@ Facing is not an action of the round. **Face** waits for a click on the map and 
 
 The actions of the selected actor in the round are shown over the lower left corner of the map as the phase timeline of the combat dashboard: four phase columns, with each action as a rectangle from the phase it was declared in to the phase it ended in. Actions that share a phase go in different rows. A rectangle opens its action in the resolution dialog, and an action still open can be deleted. Deleting a movement takes its token back to where it started.
 
+A resolved movement that is waiting to be placed has a button to end it where the token is, and the last placed movement of the actor has one to take it back.
+
 The placement rules are in `timelinePlacement` of `src/actions/action-stack.ts` and must be kept in step with the timeline of rmu-mfe-tactical.
 
 ## Movement
@@ -91,7 +93,7 @@ The placement rules are in `timelinePlacement` of `src/actions/action-stack.ts` 
 1. A movement is declared from the action bar, like any other action, without saying where it goes.
 2. It is resolved in the dialog of the combat dashboard, which gives the distance the actor covers.
 3. The board selects the actor and draws a circle of that distance around its token. The token is dragged to where the movement ends, inside the circle. Its engagement zone follows it, so that the user sees which enemies it would reach from there.
-4. The movement is drawn as a path. Removing it takes the token back.
+4. The movement is drawn as a path. Undoing it in the action timeline takes the token back.
 
 An actor moves once in a phase, with a normal or a free movement, and cannot declare another while one is waiting to be resolved or placed. The pace circles around the selected actor are a guide, computed from its base movement rate: the distance of a movement is always the one rmu-api-tactical gives.
 
