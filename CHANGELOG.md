@@ -1,3 +1,12 @@
+# [0.3.0](https://github.com/labcabrera/rmu-mfe-tactical-board/compare/0.2.0...0.3.0) (2026-12-09)
+
+
+### Features
+
+* closer zoom of the board ([9de3b32](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/9de3b32a262a6cfa91ad6085c922bbc6f777fe74))
+* gravest effect of each actor marked on its token ([6a8ecb8](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/6a8ecb8196cc2e5fc44c83cace5cc88a00d4301b))
+* movements taken back from the action timeline, without the panel of the side ([b935d95](https://github.com/labcabrera/rmu-mfe-tactical-board/commit/b935d9588433cdb02165a06bdf183e65f58568dd))
+
 # [0.2.0](https://github.com/labcabrera/rmu-mfe-tactical-board/compare/0.1.0...0.2.0) (2026-12-08)
 
 

@@ -1,6 +1,6 @@
 {
   "name": "rmu-mfe-tactical-board",
-  "version": "0.2.1-SNAPSHOT",
+  "version": "0.3.0",
   "description": "Tactical board micro-frontend for RMU",
   "scripts": {
     "build": "rm -rf dist && webpack --mode production",
