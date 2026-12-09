@@ -4,10 +4,12 @@ export type Viewport = { width: number; height: number };
 export type Camera = { center: Point; scale: number };
 
 const zoomStep = 1.25;
+/** Pixels per foot at the closest zoom: about four times the scale of the drawings. */
+const closestScale = 30;
 
 export function zoomLimits({ width, height }: Viewport, board: BoardDimensions) {
   const min = Math.min(width / board.width, height / board.height);
-  return { min, max: Math.max(min * zoomStep, 13) };
+  return { min, max: Math.max(min * zoomStep, closestScale) };
 }
 
 function clamp(value: number, min: number, max: number) {
