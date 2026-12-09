@@ -46,6 +46,9 @@ The view options are kept in the browser, so each user sees the map as they left
 | Names | The label with the name of each token. | Yes |
 | Action markers | The actions each actor has declared, beside its token. | Yes |
 | Health | A bar over each token with the hit points it has left. | Yes |
+| Effects | The gravest effect of each actor, on the edge of its token. | Yes |
+
+A token carries one effect mark at most: first what keeps its actor from fighting as usual (stunned, prone, grappled), then what goes on taking from it (bleeding, fatigue). A pale dot on the mark says there are more. Penalties and minor effects have no mark. The tooltip of the token lists all of them. The order and the shapes are in `src/board/tokenEffects.ts`.
 
 ## Editing the layout
 
