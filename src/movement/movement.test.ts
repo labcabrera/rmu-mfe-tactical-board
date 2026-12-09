@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardMovement } from '../api/board.dto';
-import { canDeclareMovement, feet, movementEntries, movementState, paceRanges } from './movement';
+import {
+  canDeclareMovement,
+  feet,
+  lastPlacedMovement,
+  movementEntries,
+  movementState,
+  paceRanges,
+  type MovementEntry,
+} from './movement';
 import type { MovementAction } from './tactical.api';
 
 const action = (change: Partial<MovementAction> = {}): MovementAction => ({
@@ -89,5 +97,24 @@ describe('feet', () => {
   it('shows one decimal at most', () => {
     expect(feet(12.345)).toBe('12.3′');
     expect(feet(40)).toBe('40′');
+  });
+});
+
+describe('lastPlacedMovement', () => {
+  const entry = (id: string, actorId: string, state: MovementEntry['state']): MovementEntry => ({
+    action: action({ id, actorId }),
+    state,
+    distance: 10,
+  });
+
+  it('is the last placed one of the actor, not one still to place or of another actor', () => {
+    const entries = [
+      entry('a', 'actor-1', 'placed'),
+      entry('b', 'actor-1', 'placed'),
+      entry('c', 'actor-1', 'to-place'),
+      entry('d', 'actor-2', 'placed'),
+    ];
+    expect(lastPlacedMovement(entries, 'actor-1')?.action.id).toBe('b');
+    expect(lastPlacedMovement(entries, 'actor-3')).toBeUndefined();
   });
 });
